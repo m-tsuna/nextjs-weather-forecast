@@ -36,3 +36,6 @@ export const LAST_PLACE_STORAGE_KEY = "weather-app:last-place:v1";
 
 // 降水確率がこの値（%）以上の時間を「雨のおそれ」として目立たせる
 export const RAIN_POP_THRESHOLD = 50;
+
+// 降水確率がこの値（%）以上で、雨のおそれが無い日は「雨の心配は少なめ」、これ未満は「雨の心配なし」と出す
+export const LIGHT_RAIN_POP = 30;

@@ -102,6 +102,10 @@ function jstDate(n) {
     cur.replace(/\s+/g, " ").slice(0, 80),
   );
 
+  // T31 今の天気の枠に、今日の雨の一言（にせのデータの今日は降水確率0%）
+  const todayRain = await text(page, "#today-rain");
+  check("T31", "今の天気の枠に「今日：☀ 雨の心配なし」", todayRain.startsWith("今日：☀ 雨の心配なし"), todayRain);
+
   // T4 3日後を押すと、その日の予報に変わる
   const d3 = jstDate(3);
   await page.click(`button[data-date="${d3}"]`);
@@ -143,6 +147,25 @@ function jstDate(n) {
     expected[i].wet ? r.rainy && r.cells[3].includes("☂") && r.weight >= 700 : !r.rainy && !r.cells[3].includes("☂") && r.weight < 700,
   );
   check("T28", "降水確率50%以上の時間だけ ☂ と太字・雨量が mm で出る", marksOk, rows.map((r) => `${r.cells[0]}:${r.rainy ? "☂" : "-"}${r.weight}`).join(" "));
+
+  // T30 雨の一言：3日後（12〜18時が60%）・2日後（最大40%）・1日後（最大20%）で変わる
+  const rainText = async (n) => {
+    await page.click(`button[data-date="${jstDate(n)}"]`);
+    await sleep(200);
+    return text(page, "#rain-summary");
+  };
+  const r3 = await rainText(3);
+  const r2 = await rainText(2);
+  const r1 = await rainText(1);
+  check(
+    "T30",
+    "雨の一言：3日後「☂ 12時〜21時ごろ 雨のおそれ（最大60%）」・2日後「少なめ」・1日後「心配なし」",
+    r3 === "☂ 12時〜21時ごろ 雨のおそれ（最大60%）" && r2 === "🌂 雨の心配は少なめ（最大40%）" && r1 === "☀ 雨の心配なし（最大20%）",
+    `${r3} / ${r2} / ${r1}`,
+  );
+  // 一言が枠の一番上（見出しのすぐ下・天気のマークより上）にあるか
+  const onTop = await page.$eval("#rain-summary", (e) => e.previousElementSibling?.tagName === "H2");
+  if (!onTop) check("T30-place", "雨の一言が予報の枠の一番上にある", false);
 
   // T5 予報のない日は押せない（6日後は予報なし）
   const d6 = jstDate(6);

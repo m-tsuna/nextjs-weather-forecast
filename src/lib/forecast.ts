@@ -139,6 +139,34 @@ export function toHour(slot: OwmSlot, hour: number): HourForecast {
   };
 }
 
+// 雨の時間の一言（F9）。level は見た目（色）を変えるための種類
+export type RainSummary = { level: "rain" | "light" | "none"; text: string; max: number };
+
+// 3時間ごとの予報から「☂ 15時〜21時ごろ 雨のおそれ（最大70%）」のような一言を作る。
+//   threshold 以上の時間を「雨のおそれ」とし、続いている時間（3時間おき）は1つにまとめる。
+//   15時のコマは 15時〜18時を表すので、終わりは「最後のコマ + 3時」（21時のコマなら 24時）。
+//   threshold 以上が無ければ、light 以上があれば「少なめ」、無ければ「なし」
+export function rainSummary(hours: HourForecast[], threshold: number, light: number): RainSummary {
+  const max = Math.max(0, ...hours.map((h) => h.pop));
+  const wet = hours.filter((h) => h.pop >= threshold);
+  if (wet.length === 0) {
+    return max >= light
+      ? { level: "light", text: `🌂 雨の心配は少なめ（最大${max}%）`, max }
+      : { level: "none", text: `☀ 雨の心配なし（最大${max}%）`, max };
+  }
+  // 続いている時間をまとめる（例：12・15・21時 → 12〜18時のまとまりと、21時のまとまり）
+  const runs: { start: number; end: number }[] = [];
+  for (const h of wet) {
+    const last = runs[runs.length - 1];
+    if (last && h.hour === last.end) last.end = h.hour + 3;
+    else runs.push({ start: h.hour, end: h.hour + 3 });
+  }
+  const times = runs.map((r) => `${r.start}時〜${r.end}時ごろ`).join("・");
+  // 雪のマーク（13）が入っていれば「雪」と書く
+  const snow = wet.some((h) => h.icon.startsWith("13"));
+  return { level: "rain", text: `${snow ? "❄" : "☂"} ${times} ${snow ? "雪" : "雨"}のおそれ（最大${max}%）`, max };
+}
+
 // 今の天気と5日分の予報を、画面に渡す1つの形にまとめる
 export function summarize(current: OwmCurrent, forecast: OwmForecast): WeatherSummary {
   const now = toLocal(current.dt, current.timezone);
