@@ -1,4 +1,4 @@
-// 受け入れテスト（T1〜T12）を、画面に出さない Chrome で自動で行うスクリプト。
+// 受け入れテスト（T1〜T17）を、画面に出さない Chrome で自動で行うスクリプト。
 // にせの OpenWeatherMap（tests/fake-owm.mjs）を使うので、本物の鍵も無料枠も使わない。
 // 使い方：npm run build のあと node tests/e2e.mjs
 import puppeteer from "puppeteer-core";
@@ -92,7 +92,7 @@ function jstDate(n) {
     cur.replace(/\s+/g, " ").slice(0, 80),
   );
 
-  // T3 3日後を押すと、その日の予報に変わる
+  // T4 3日後を押すと、その日の予報に変わる
   const d3 = jstDate(3);
   await page.click(`button[data-date="${d3}"]`);
   await sleep(200);
@@ -104,14 +104,14 @@ function jstDate(n) {
   }));
   console.log(day.replace(/\n/g, " "));
   check(
-    "T3",
+    "T4",
     "カレンダーで3日後を押すとその日の予報（最高20・最低13・湿度70%・降水60%）",
     day.includes("最高 20℃") && day.includes("最低 13℃") && day.includes("70%") && day.includes("60%") &&
       pressed.pressed === "true" && Number(pressed.weight) >= 700 && pressed.ring,
     `${day.split("\n")[0]} / 太さ${pressed.weight}`,
   );
 
-  // T4 予報のない日は押せない（6日後は予報なし）
+  // T5 予報のない日は押せない（6日後は予報なし）
   const d6 = jstDate(6);
   const disabledInfo = await page.evaluate((d) => {
     const b = document.querySelector(`button[data-date="${d}"]`);
@@ -120,17 +120,17 @@ function jstDate(n) {
   // 6日後が来月なら、今月の予報なしの日（昨日など）で確かめる
   const anyDisabled = await page.$$eval("button[data-date]:disabled", (bs) => bs.length);
   check(
-    "T4",
+    "T5",
     "予報のない日は押せない・「予報なし」と読み上げる",
     (disabledInfo ? disabledInfo.disabled && disabledInfo.label.includes("予報なし") : true) && anyDisabled > 0,
     disabledInfo ? disabledInfo.label : `押せない日 ${anyDisabled}個`,
   );
 
-  // T5 空欄・空白だけでは「探す」が押せない
+  // T6 空欄・空白だけでは「探す」が押せない
   const disabledEmpty = await page.$eval('form button[type="submit"]', (b) => b.disabled);
   await page.type("#city", "   ");
   const disabledSpace = await page.$eval('form button[type="submit"]', (b) => b.disabled);
-  check("T5", "空欄・空白だけでは「探す」が押せない", disabledEmpty && disabledSpace);
+  check("T6", "空欄・空白だけでは「探す」が押せない", disabledEmpty && disabledSpace);
 
   // T2 「横浜」で探すと候補が並ぶ（横浜市が一番上・日本が先・同じ名前は位置付き）→ 横浜市を選ぶ
   async function searchFor(q) {
@@ -155,36 +155,36 @@ function jstDate(n) {
     options.join(" / "),
   );
 
-  // T2b 「札幌」（本物では0件）→「札幌市」で見つかり、1件なのですぐ表示
+  // T3 「札幌」（本物では0件）→「札幌市」で見つかり、1件なのですぐ表示
   await searchFor("札幌");
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("札幌市"));
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const sapporo = await text(page, "section[aria-labelledby=place-name]");
-  check("T2b", "「札幌」→「札幌市」で見つけてすぐ表示（0℃）", sapporo.includes("0℃"), sapporo.split("\n")[0]);
+  check("T3", "「札幌」→「札幌市」で見つけてすぐ表示（0℃）", sapporo.includes("0℃"), sapporo.split("\n")[0]);
 
-  // T6 ありえない都市名
+  // T7 ありえない都市名
   await searchFor("あいうえお市");
   await page.waitForSelector('[role="alert"]');
   const notFound = await text(page, '[role="alert"]');
-  check("T6", "ありえない都市名 → 見つかりません → 例を示す", notFound.includes("見つかりませんでした") && notFound.includes("→"), notFound.replace(/\n/g, " "));
+  check("T7", "ありえない都市名 → 見つかりません → 例を示す", notFound.includes("見つかりませんでした") && notFound.includes("→"), notFound.replace(/\n/g, " "));
 
   // とっておきの確認：もう一度「横浜」を探しても、にせの OpenWeatherMap に問い合わせが増えない
   const before = (await s.log()).filter((l) => l.path === "/geo/1.0/direct").length;
   await searchFor("横浜");
   await page.waitForFunction(() => document.body.innerText.includes("どれですか？"));
   const after = (await s.log()).filter((l) => l.path === "/geo/1.0/direct").length;
-  check("T1b", "同じ都市名をもう一度探すと、とっておいた結果を使う（天気会社への問い合わせが増えない）", after === before, `${before} → ${after}`);
+  check("T8", "同じ都市名をもう一度探すと、とっておいた結果を使う（天気会社への問い合わせが増えない）", after === before, `${before} → ${after}`);
 
-  // T7 現在地（許可する）
+  // T9 現在地（許可する）
   await context.overridePermissions(BASE, ["geolocation"]);
   await page.setGeolocation({ latitude: 35.4437, longitude: 139.638 });
   await page.click("::-p-text(📍 現在地の天気)");
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("横浜市"), { timeout: 10000 });
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const yokohama = await text(page, "section[aria-labelledby=place-name]");
-  check("T7", "現在地（許可）→ 横浜市の天気（13℃）", yokohama.includes("横浜市") && yokohama.includes("13℃"), yokohama.split("\n")[0]);
+  check("T9", "現在地（許可）→ 横浜市の天気（13℃）", yokohama.includes("横浜市") && yokohama.includes("13℃"), yokohama.split("\n")[0]);
 
-  // T12 ブラウザに届く HTML・JS・API の返事に鍵が入っていない
+  // T16 ブラウザに届く HTML・JS・API の返事に鍵が入っていない
   const html = await (await fetch(BASE)).text();
   const scripts = [...html.matchAll(/src="(\/_next\/static\/[^"]+\.js)"/g)].map((m) => m[1]);
   let leaked = html.includes(FAKE_KEY);
@@ -193,7 +193,7 @@ function jstDate(n) {
   leaked ||= api.includes(FAKE_KEY);
   const noKey = (await s.log()).filter((l) => !l.hasKey);
   const keyUsed = noKey.length === 0;
-  check("T12", "ブラウザに届く HTML・JS・API の返事に鍵が入っていない（サーバーは鍵を付けて呼んでいる）", !leaked && keyUsed, `JS ${scripts.length}個を確認・鍵が入っている=${leaked}・鍵なしの問い合わせ${JSON.stringify(noKey)}`);
+  check("T16", "ブラウザに届く HTML・JS・API の返事に鍵が入っていない（サーバーは鍵を付けて呼んでいる）", !leaked && keyUsed, `JS ${scripts.length}個を確認・鍵が入っている=${leaked}・鍵なしの問い合わせ${JSON.stringify(noKey)}`);
 
   // T13（形）スマホ幅で横にはみ出さない・ボタン44px以上・文字14px以上
   const layout = await page.evaluate(() => {
@@ -208,21 +208,21 @@ function jstDate(n) {
     return { overflow: document.documentElement.scrollWidth > innerWidth, small, cal, tiny };
   });
   check(
-    "T13",
+    "T17",
     "幅390pxで横にはみ出さない・ボタン44px以上・文字14px以上（カレンダーの「今日」12pxを除く）",
     !layout.overflow && layout.small.length === 0 && layout.cal && layout.tiny.every((t) => t === "今日"),
     JSON.stringify(layout),
   );
 
-  // T11b ブラウザが圏外のとき
+  // T15 ブラウザが圏外のとき
   await page.setOfflineMode(true);
   await searchFor("那覇");
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.innerText.includes("インターネット"));
-  check("T11b", "ブラウザが圏外 → 「インターネットにつながっていません → 〜」", true, (await text(page, '[role="alert"]')).replace(/\n/g, " "));
+  check("T15", "ブラウザが圏外 → 「インターネットにつながっていません → 〜」", true, (await text(page, '[role="alert"]')).replace(/\n/g, " "));
   await page.setOfflineMode(false);
   await context.close();
 
-  // T8 現在地（断る）
+  // T10 現在地（断る）
   const { context: c2, page: p2 } = await newPage();
   const cdp = await browser.target().createCDPSession();
   await cdp.send("Browser.setPermission", {
@@ -235,7 +235,7 @@ function jstDate(n) {
   await p2.click("::-p-text(📍 現在地の天気)");
   await p2.waitForSelector('[role="alert"]', { timeout: 10000 });
   const denied = await text(p2, '[role="alert"]');
-  check("T8", "現在地（断る）→ 許可されていません → 都市名で", denied.includes("許可されていません") && denied.includes("都市名"), denied.replace(/\n/g, " "));
+  check("T10", "現在地（断る）→ 許可されていません → 都市名で", denied.includes("許可されていません") && denied.includes("都市名"), denied.replace(/\n/g, " "));
   await c2.close();
   await s.stop();
 }
@@ -254,10 +254,10 @@ async function errorScenario(no, name, opts, expect) {
   await s.stop();
 }
 
-await errorScenario("T9", "サーバーに鍵が無い → 設定されていません → 〜", { key: null }, "API キーが設定されていません");
-await errorScenario("T10", "鍵が間違い（401）→ API キーが使えません → 〜", { mode: "401" }, "API キーが使えません");
-await errorScenario("T10b", "使いすぎ（429）→ 混み合っています → 〜", { mode: "429" }, "混み合っています");
-await errorScenario("T11", "サーバーから天気会社につながらない → つながりませんでした → 〜", { base: "http://127.0.0.1:9" }, "つながりませんでした");
+await errorScenario("T11", "サーバーに鍵が無い → 設定されていません → 〜", { key: null }, "API キーが設定されていません");
+await errorScenario("T12", "鍵が間違い（401）→ API キーが使えません → 〜", { mode: "401" }, "API キーが使えません");
+await errorScenario("T13", "使いすぎ（429）→ 混み合っています → 〜", { mode: "429" }, "混み合っています");
+await errorScenario("T14", "サーバーから天気会社につながらない → つながりませんでした → 〜", { base: "http://127.0.0.1:9" }, "つながりませんでした");
 
 await browser.close();
 const ng = results.filter((r) => !r.ok);
