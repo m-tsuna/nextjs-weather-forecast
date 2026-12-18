@@ -5,8 +5,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Calendar, { formatDate } from "./Calendar";
-import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, MAX_QUERY_LENGTH } from "@/lib/config";
-import { weatherEmoji, type WeatherSummary } from "@/lib/forecast";
+import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, MAX_QUERY_LENGTH, RAIN_POP_THRESHOLD } from "@/lib/config";
+import { weatherEmoji, type HourForecast, type WeatherSummary } from "@/lib/forecast";
 import type { Place } from "@/lib/openweather";
 import { loadSavedPlace, savePlace } from "@/lib/lastPlace";
 
@@ -350,6 +350,7 @@ export default function WeatherApp() {
                   <Stat label="湿度" value={`${day.humidity}%`} note="平均" />
                   <Stat label="降水確率" value={`${day.pop}%`} note="その日の最大" />
                 </dl>
+                <HourTable hours={day.hours} />
                 <p className="mt-3 text-sm text-slate-600">
                   予報のある時間：{day.firstHour}時〜{day.lastHour}時（3時間ごとの予報から計算）
                 </p>
@@ -359,6 +360,48 @@ export default function WeatherApp() {
         </div>
       )}
     </div>
+  );
+}
+
+// 3時間ごとの予報の表。降水確率が高い時間は、色だけでなく ☂ と太字でも分かるようにする
+function HourTable({ hours }: { hours: HourForecast[] }) {
+  return (
+    <table id="hourly" className="mt-4 w-full table-fixed border-collapse text-center text-base">
+      <caption className="mb-1 text-left text-base font-semibold">3時間ごとの予報</caption>
+      <thead>
+        <tr className="text-sm text-slate-600">
+          <th scope="col" className="w-[18%] py-1 font-normal">時刻</th>
+          <th scope="col" className="w-[24%] py-1 font-normal">天気</th>
+          <th scope="col" className="w-[18%] py-1 font-normal">気温</th>
+          <th scope="col" className="w-[22%] py-1 font-normal">降水確率</th>
+          <th scope="col" className="w-[18%] py-1 font-normal">雨量</th>
+        </tr>
+      </thead>
+      <tbody>
+        {hours.map((h) => {
+          const rainy = h.pop >= RAIN_POP_THRESHOLD;
+          return (
+            <tr
+              key={h.hour}
+              data-rainy={rainy ? "true" : undefined}
+              className={`border-t border-slate-200 ${rainy ? "bg-blue-50 font-bold text-blue-900" : ""}`}
+            >
+              <th scope="row" className="py-2 font-semibold">{h.hour}時</th>
+              <td className="py-2">
+                <span aria-hidden="true">{weatherEmoji(h.icon)}</span>
+                <span className="block text-sm leading-tight">{h.description}</span>
+              </td>
+              <td className="py-2">{Math.round(h.temp)}℃</td>
+              <td className="py-2">
+                {rainy && <span aria-label="雨のおそれ">☂</span>}
+                {h.pop}%
+              </td>
+              <td className="py-2">{h.precip === null ? "—" : `${h.precip}mm`}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 

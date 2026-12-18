@@ -32,7 +32,7 @@ function offset(lat) {
   return 0;
 }
 
-// 今から5日分（40コマ）の予報。気温 = 基準 + 日の番号 + 時/3、降水確率 = 日の番号 × 20%
+// 今から5日分（40コマ）の予報。気温 = 基準 + 日の番号 + 時/3、降水確率 = 日の番号 × 20%（12〜18時。ほかの時間はその半分）
 function forecast(lat) {
   const now = Math.floor(Date.now() / 1000);
   const start = Math.ceil(now / 10800) * 10800; // 次の3時間の区切り
@@ -46,7 +46,10 @@ function forecast(lat) {
       dt,
       main: { temp: base + dayIndex + hour / 3, humidity: 40 + dayIndex * 10 },
       weather: [dayIndex % 2 ? { id: 500, description: "小雨", icon: "10d" } : { id: 800, description: "晴天", icon: "01d" }],
-      pop: Math.min(1, dayIndex * 0.2),
+      // 12時・15時・18時は その日の最大、ほかは半分（例：3日後は 12〜18時が60%、ほかは30%）
+      pop: Math.min(1, dayIndex * 0.2) * (hour >= 12 && hour <= 18 ? 1 : 0.5),
+      // 降水確率50%以上の時間だけ雨の量を付ける（本物も降らない時間は rain が無い）
+      ...(dayIndex * 0.2 >= 0.5 && hour >= 12 && hour <= 18 ? { rain: { "3h": 1.25 } } : {}),
     };
   });
   return { list, city: { timezone: JST } };

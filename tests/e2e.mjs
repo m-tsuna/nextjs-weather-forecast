@@ -111,6 +111,29 @@ function jstDate(n) {
     `${day.split("\n")[0]} / 太さ${pressed.weight}`,
   );
 
+  // T27 3時間ごとの表：にせのデータ（3日後＝気温 13 + 時/3、12〜18時は降水60%・雨量1.25mm、ほかは30%）と合うか
+  const rows = await page.$$eval("#hourly tbody tr", (trs) =>
+    trs.map((tr) => ({
+      cells: [...tr.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()),
+      rainy: tr.dataset.rainy === "true",
+      weight: Number(getComputedStyle(tr).fontWeight),
+    })),
+  );
+  const expected = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => {
+    const wet = h >= 12 && h <= 18;
+    return { hour: `${h}時`, temp: `${Math.round(13 + h / 3)}℃`, pop: wet ? "☂60%" : "30%", amount: wet ? "1.3mm" : "—", wet };
+  });
+  const tableOk =
+    rows.length === 8 &&
+    rows.every((r, i) => r.cells[0] === expected[i].hour && r.cells[2] === expected[i].temp && r.cells[3] === expected[i].pop && r.cells[4] === expected[i].amount);
+  check("T27", "3日後の3時間ごとの表：8行・時刻・気温・降水確率・雨量がにせのデータと合う", tableOk, rows.map((r) => r.cells.join(" ")).join(" / "));
+
+  // T28 降水確率50%以上の時間は ☂ と太字（色だけで区別しない）、ほかは付かない
+  const marksOk = rows.every((r, i) =>
+    expected[i].wet ? r.rainy && r.cells[3].includes("☂") && r.weight >= 700 : !r.rainy && !r.cells[3].includes("☂") && r.weight < 700,
+  );
+  check("T28", "降水確率50%以上の時間だけ ☂ と太字・雨量が mm で出る", marksOk, rows.map((r) => `${r.cells[0]}:${r.rainy ? "☂" : "-"}${r.weight}`).join(" "));
+
   // T5 予報のない日は押せない（6日後は予報なし）
   const d6 = jstDate(6);
   const disabledInfo = await page.evaluate((d) => {
