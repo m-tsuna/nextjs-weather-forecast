@@ -300,7 +300,8 @@ export default function WeatherApp() {
                 <p className="text-lg">{data.current.description}</p>
               </div>
             </div>
-            {todayForecast && <RainLine id="today-rain" day={todayForecast} prefix="今日：" />}
+            {/* 今日の予報はこれから先のコマだけなので「これから：」とする（いまの天気は上のマークで分かる） */}
+            {todayForecast && <RainLine id="today-rain" day={todayForecast} prefix="これから：" />}
             <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
               <Stat label="湿度" value={`${data.current.humidity}%`} />
               <Stat

@@ -116,17 +116,39 @@ const hrs = (pops: Record<number, number>, icon = "10d") =>
 
 test("雨の時間を一言で（T29）", () => {
   const text = (pops: Record<number, number>, icon?: string) => rainSummary(hrs(pops, icon), 50, 30).text;
+  const day = (pops: number[]) => Object.fromEntries(pops.map((p, i) => [i * 3, p])); // 0時〜21時の8コマ
   // 続いている時間はまとめ、終わりは最後のコマ + 3時
-  assert.equal(text({ 9: 20, 12: 40, 15: 50, 18: 70, 21: 30 }), "☂ 15時〜21時ごろ 雨のおそれ（最大70%）");
+  assert.equal(text(day([0, 0, 0, 20, 40, 50, 70, 30])), "☂ 15時〜21時ごろ 雨のおそれ（最大70%）");
   // 2つに分かれる・日の終わりは24時
-  assert.equal(text({ 0: 10, 3: 10, 6: 60, 9: 20, 12: 20, 15: 20, 18: 55, 21: 50 }), "☂ 6時〜9時ごろ・18時〜24時ごろ 雨のおそれ（最大60%）");
+  assert.equal(text(day([10, 10, 60, 20, 20, 20, 55, 50])), "☂ 6時〜9時ごろ・18時〜24時ごろ 雨のおそれ（最大60%）");
   // ちょうど50%は入り、49%は入らない
-  assert.equal(text({ 12: 50 }), "☂ 12時〜15時ごろ 雨のおそれ（最大50%）");
-  assert.equal(text({ 12: 49 }), "🌂 雨の心配は少なめ（最大49%）");
-  // 雪のマークが入れば「雪」
-  assert.equal(text({ 3: 80 }, "13n"), "❄ 3時〜6時ごろ 雪のおそれ（最大80%）");
+  assert.equal(text(day([0, 0, 0, 0, 50, 0, 0, 0])), "☂ 12時〜15時ごろ 雨のおそれ（最大50%）");
+  assert.equal(text(day([0, 0, 0, 0, 49, 0, 0, 0])), "🌂 雨の心配は少なめ（最大49%）");
+  // 全部が雪のマークなら「雪」
+  assert.equal(text(day([0, 80, 0, 0, 0, 0, 0, 0]), "13n"), "❄ 3時〜6時ごろ 雪のおそれ（最大80%）");
   // 30%以上は少なめ、30%未満はなし
-  assert.equal(text({ 12: 30 }), "🌂 雨の心配は少なめ（最大30%）");
-  assert.equal(text({ 12: 29, 15: 0 }), "☀ 雨の心配なし（最大29%）");
-  assert.equal(rainSummary(hrs({ 12: 0 }), 50, 30).level, "none");
+  assert.equal(text(day([0, 0, 0, 0, 30, 0, 0, 0])), "🌂 雨の心配は少なめ（最大30%）");
+  assert.equal(text(day([0, 0, 0, 0, 29, 0, 0, 0])), "☀ 雨の心配なし（最大29%）");
+  assert.equal(rainSummary(hrs(day([0, 0, 0, 0, 0, 0, 0, 0])), 50, 30).level, "none");
+});
+
+test("予報が一部の時間しか無い日は、見ている時間を書く（レビュー指摘1・2）", () => {
+  const text = (pops: Record<number, number>) => rainSummary(hrs(pops), 50, 30).text;
+  // 今日の残り（15時から）
+  assert.equal(text({ 15: 10, 18: 20, 21: 0 }), "☀ 15時〜24時は雨の心配なし（最大20%）");
+  // 5日目の朝だけ（0〜9時）
+  assert.equal(text({ 0: 10, 3: 40, 6: 10, 9: 10 }), "🌂 0時〜12時は雨の心配は少なめ（最大40%）");
+  // 雨のおそれは時間を書いているので、そのまま
+  assert.equal(text({ 15: 60, 18: 20, 21: 0 }), "☂ 15時〜18時ごろ 雨のおそれ（最大60%）");
+});
+
+test("雨か雪かは、まとまりごとに決める（レビュー指摘3）", () => {
+  const mixed = [
+    ...hrs({ 6: 80, 9: 80, 12: 80 }, "10d"),
+    ...hrs({ 21: 50 }, "13n"),
+  ];
+  assert.equal(rainSummary(mixed, 50, 30).text, "☂ 6時〜15時ごろ（雨）・21時〜24時ごろ（雪）のおそれ（最大80%）");
+  // 1つのまとまりの中で混ざれば「雨か雪」
+  const inRun = [...hrs({ 18: 60 }, "10n"), ...hrs({ 21: 60 }, "13n")];
+  assert.equal(rainSummary(inRun, 50, 30).text, "☂ 18時〜24時ごろ 雨か雪のおそれ（最大60%）");
 });

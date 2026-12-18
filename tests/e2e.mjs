@@ -104,7 +104,9 @@ function jstDate(n) {
 
   // T31 今の天気の枠に、今日の雨の一言（にせのデータの今日は降水確率0%）
   const todayRain = await text(page, "#today-rain");
-  check("T31", "今の天気の枠に「今日：☀ 雨の心配なし」", todayRain.startsWith("今日：☀ 雨の心配なし"), todayRain);
+  // 今日はこれから先のコマだけなので「これから：」。見ている時間の書き方は計算のテストで確かめる
+  const todayOk = todayRain.startsWith("これから：☀ ") && todayRain.includes("雨の心配なし");
+  check("T31", "今の天気の枠に「これから：☀ 〇時〜24時は雨の心配なし」", todayOk, todayRain);
 
   // T4 3日後を押すと、その日の予報に変わる
   const d3 = jstDate(3);
