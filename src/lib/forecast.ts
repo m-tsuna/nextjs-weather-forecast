@@ -146,11 +146,12 @@ export type RainSummary = { level: "rain" | "light" | "none"; text: string; max:
 const SNOW_TEMP = 2;
 
 // 1コマが雪か雨か（雨か雪かの決め方はここ1か所だけ）：
-//   雪のマーク（13）→ 雪、雲のマーク（03・04）→ 気温が2℃以下なら雪、それ以外（雨・晴れ・霧など）→ 雨
-function isSnowSlot(h: HourForecast): boolean {
+//   雪のマーク（13）→ 雪、雲のマーク（02・03・04）→ 気温が2℃以下なら雪、それ以外（雨・晴れ・霧など）→ 雨。
+//   3時間ごとの表の ☂ / ❄ も、ここで決める（一言と表で食い違わないように）
+export function isSnowSlot(h: HourForecast): boolean {
   const code = h.icon.slice(0, 2);
   if (code === "13") return true;
-  if (code === "03" || code === "04") return h.temp <= SNOW_TEMP;
+  if (["02", "03", "04"].includes(code)) return h.temp <= SNOW_TEMP;
   return false;
 }
 

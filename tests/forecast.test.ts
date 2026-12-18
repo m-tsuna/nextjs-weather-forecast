@@ -2,7 +2,7 @@
 // 使い方：node --test tests/forecast.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupByDay, rainSummary, summarize, toHour, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
+import { groupByDay, isSnowSlot, rainSummary, summarize, toHour, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
 
 const JST = 9 * 3600; // 日本の時差（秒）
 // 世界標準時の日時 → 1970年からの秒
@@ -188,4 +188,10 @@ test("雨か雪か：その文を決めたコマだけを、1つの決め方（�
   // 晴れ・霧のマークは寒くても雪と数えない（気温で決めるのは雲のマーク 03・04 だけ）
   assert.equal(say([at(6, 35, "01n", 0), at(9, 0, "01d", 3)]), "🌂 雨の心配は少なめ（最大35%・6時〜12時の予報）");
   assert.equal(say([at(6, 35, "50n", 0), at(9, 0, "01d", 3)]), "🌂 雨の心配は少なめ（最大35%・6時〜12時の予報）");
+  // 雲が少ないマーク（02）も、寒い日の雪で使われるので気温で決める（PR #4 のレビュー3回目）
+  assert.equal(say([at(15, 35, "02n", -3), at(18, 30, "02n", -3)]), "🌂 雪の心配は少なめ（最大35%・15時〜21時の予報）");
+  // 表の ☂ / ❄ も同じ決め方
+  assert.equal(isSnowSlot(at(15, 60, "04n", -1)), true);
+  assert.equal(isSnowSlot(at(15, 60, "04n", 5)), false);
+  assert.equal(isSnowSlot(at(15, 60, "10n", -1)), false);
 });

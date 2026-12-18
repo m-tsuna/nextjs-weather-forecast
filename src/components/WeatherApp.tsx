@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import Calendar, { formatDate } from "./Calendar";
 import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, LIGHT_RAIN_POP, MAX_QUERY_LENGTH, RAIN_POP_THRESHOLD } from "@/lib/config";
-import { rainSummary, weatherEmoji, type DayForecast, type HourForecast, type WeatherSummary } from "@/lib/forecast";
+import { isSnowSlot, rainSummary, weatherEmoji, type DayForecast, type HourForecast, type WeatherSummary } from "@/lib/forecast";
 import type { Place } from "@/lib/openweather";
 import { loadSavedPlace, savePlace } from "@/lib/lastPlace";
 
@@ -391,7 +391,7 @@ function RainLine({ id, day, prefix = "" }: { id: string; day: DayForecast; pref
   );
 }
 
-// 3時間ごとの予報の表。降水確率が高い時間は、色だけでなく ☂ と太字でも分かるようにする
+// 3時間ごとの予報の表。降水確率が高い時間は、色だけでなく ☂（雪なら ❄）と太字でも分かるようにする
 function HourTable({ hours }: { hours: HourForecast[] }) {
   return (
     <table id="hourly" className="mt-4 w-full table-fixed border-collapse text-center text-base">
@@ -424,7 +424,8 @@ function HourTable({ hours }: { hours: HourForecast[] }) {
               </td>
               <td className="py-2">{Math.round(h.temp)}℃</td>
               <td className="py-2">
-                {rainy && <span aria-label="雨のおそれ">☂</span>}
+                {rainy &&
+                  (isSnowSlot(h) ? <span aria-label="雪のおそれ">❄</span> : <span aria-label="雨のおそれ">☂</span>)}
                 {h.pop}%
               </td>
               <td className="py-2">{h.precip === null ? "—" : `${h.precip}mm`}</td>
