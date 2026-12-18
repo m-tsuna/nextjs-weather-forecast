@@ -5,8 +5,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Calendar, { formatDate } from "./Calendar";
-import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, MAX_QUERY_LENGTH, RAIN_POP_THRESHOLD } from "@/lib/config";
-import { weatherEmoji, type HourForecast, type WeatherSummary } from "@/lib/forecast";
+import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, LIGHT_RAIN_POP, MAX_QUERY_LENGTH, RAIN_POP_THRESHOLD } from "@/lib/config";
+import { rainSummary, weatherEmoji, type DayForecast, type HourForecast, type WeatherSummary } from "@/lib/forecast";
 import type { Place } from "@/lib/openweather";
 import { loadSavedPlace, savePlace } from "@/lib/lastPlace";
 
@@ -173,6 +173,9 @@ export default function WeatherApp() {
   }
 
   const day = data?.days.find((d) => d.date === selected);
+  // 今の天気の枠に出す一言は、予報のコマがある最初の日の分（ふつうは今日。21時を過ぎて今日のコマが
+  // 残っていなければ明日。夜に翌朝の天気を見る人のため）
+  const upcoming = data?.days.find((d) => d.hours?.length > 0);
 
   // カレンダーで日付を選ぶ。スマホで予報が画面の外（下）にあるときは、そこまで送る
   const dayRef = useRef<HTMLElement>(null);
@@ -299,6 +302,10 @@ export default function WeatherApp() {
                 <p className="text-lg">{data.current.description}</p>
               </div>
             </div>
+            {/* 今日の予報はこれから先のコマだけなので「これから：」とする（いまの天気は上のマークで分かる） */}
+            {upcoming && (
+              <RainLine id="today-rain" day={upcoming} prefix={upcoming.date === data.today ? "これから：" : "明日："} />
+            )}
             <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
               <Stat label="湿度" value={`${data.current.humidity}%`} />
               <Stat
@@ -333,6 +340,7 @@ export default function WeatherApp() {
                   {formatDate(day.date)}
                   {day.date === data.today ? "（今日）" : ""}の予報
                 </h2>
+                <RainLine id="rain-summary" day={day} />
                 <div className="mt-3 flex items-center gap-4">
                   <span className="text-5xl" aria-hidden="true">
                     {weatherEmoji(day.icon)}
@@ -361,6 +369,25 @@ export default function WeatherApp() {
         </div>
       )}
     </div>
+  );
+}
+
+// 雨の時間の一言（大事なことなので、枠の一番上に大きめの字で出す）。
+// 種類ごとに色も変えるが、☂・🌂・☀ のマークと文でも分かる
+function RainLine({ id, day, prefix = "" }: { id: string; day: DayForecast; prefix?: string }) {
+  // 古い形の返事（hours が無い）では、雨の時間が分からないので出さない（「心配なし」と誤って出さない）
+  if (!day.hours?.length) return null;
+  const rain = rainSummary(day.hours, RAIN_POP_THRESHOLD, LIGHT_RAIN_POP);
+  const color = {
+    rain: "bg-blue-100 text-blue-900",
+    light: "bg-slate-100 text-slate-800",
+    none: "bg-amber-50 text-amber-900",
+  }[rain.level];
+  return (
+    <p id={id} data-level={rain.level} className={`mt-3 rounded-xl px-3 py-2 text-lg font-bold ${color}`}>
+      {prefix}
+      {rain.text}
+    </p>
   );
 }
 

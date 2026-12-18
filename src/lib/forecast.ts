@@ -139,6 +139,58 @@ export function toHour(slot: OwmSlot, hour: number): HourForecast {
   };
 }
 
+// 雨の時間の一言（F9）。level は見た目（色）を変えるための種類
+export type RainSummary = { level: "rain" | "light" | "none"; text: string; max: number };
+
+// そのコマの終わりの時（3時間あと）。日をまたぐ分は 24時 で止める（22時のコマが「25時」にならないように）
+const endOf = (hour: number) => Math.min(hour + 3, 24);
+
+// 3時間ごとの予報から「☂ 15時〜21時ごろ 雨のおそれ（最大70%）」のような一言を作る。
+//   threshold 以上の時間を「雨のおそれ」とし、続いている時間（3時間おき）は1つにまとめる。
+//   15時のコマは 15時〜18時を表すので、終わりは「最後のコマ + 3時」（21時のコマなら 24時）。
+//   雨か雪かは、まとまりごとに決める（全部が雪のマーク 13 なら雪、混ざれば「雨か雪」）。
+//   threshold 以上が無ければ、light 以上があれば「少なめ」、無ければ「なし」。
+//   今日の残りや5日目の朝だけのように予報が一部の時間しか無い日は、どの文にも
+//   「（最大20%・15時〜24時の予報）」と見ている時間を書く（見ていない時間まで言わない）
+export function rainSummary(hours: HourForecast[], threshold: number, light: number): RainSummary {
+  const max = Math.max(0, ...hours.map((h) => h.pop));
+  // 1日は8コマ。少ないときだけ見ている時間を書く（パリのように時差が3時間の倍数でない都市は
+  // コマが 1時・4時…22時 になるので、「0時から始まるか」では決めない）
+  const first = hours[0]?.hour ?? 0;
+  const last = endOf(hours[hours.length - 1]?.hour ?? 21);
+  const tail = `（最大${max}%${hours.length < 8 ? `・${first}時〜${last}時の予報` : ""}）`;
+  const wet = hours.filter((h) => h.pop >= threshold);
+  if (wet.length === 0) {
+    return max >= light
+      ? { level: "light", text: `🌂 雨の心配は少なめ${tail}`, max }
+      : { level: "none", text: `☀ 雨の心配なし${tail}`, max };
+  }
+  // 続いている時間をまとめる（例：12・15・21時 → 12〜18時のまとまりと、21時のまとまり）
+  const runs: { start: number; end: number; snow: number; rain: number }[] = [];
+  for (const h of wet) {
+    const isSnow = h.icon.startsWith("13");
+    let last = runs[runs.length - 1];
+    if (!last || h.hour !== last.end) {
+      last = { start: h.hour, end: h.hour, snow: 0, rain: 0 };
+      runs.push(last);
+    }
+    last.end = endOf(h.hour);
+    if (isSnow) last.snow++;
+    else last.rain++;
+  }
+  const kindOf = (r: { snow: number; rain: number }) => (r.rain === 0 ? "雪" : r.snow === 0 ? "雨" : "雨か雪");
+  const kinds = new Set(runs.map(kindOf));
+  const range = (r: { start: number; end: number }) => `${r.start}時〜${r.end}時ごろ`;
+  if (kinds.size === 1) {
+    const kind = kindOf(runs[0]);
+    const times = runs.map(range).join("・");
+    return { level: "rain", text: `${kind === "雪" ? "❄" : "☂"} ${times} ${kind}のおそれ${tail}`, max };
+  }
+  // まとまりごとに種類が違うときは、それぞれに書く
+  const times = runs.map((r) => `${range(r)}（${kindOf(r)}）`).join("・");
+  return { level: "rain", text: `☂ ${times}のおそれ${tail}`, max };
+}
+
 // 今の天気と5日分の予報を、画面に渡す1つの形にまとめる
 export function summarize(current: OwmCurrent, forecast: OwmForecast): WeatherSummary {
   const now = toLocal(current.dt, current.timezone);
