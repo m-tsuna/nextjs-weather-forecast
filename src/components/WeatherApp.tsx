@@ -173,7 +173,9 @@ export default function WeatherApp() {
   }
 
   const day = data?.days.find((d) => d.date === selected);
-  const todayForecast = data?.days.find((d) => d.date === data.today);
+  // 今の天気の枠に出す一言は、予報のコマがある最初の日の分（ふつうは今日。21時を過ぎて今日のコマが
+  // 残っていなければ明日。夜に翌朝の天気を見る人のため）
+  const upcoming = data?.days.find((d) => d.hours?.length > 0);
 
   // カレンダーで日付を選ぶ。スマホで予報が画面の外（下）にあるときは、そこまで送る
   const dayRef = useRef<HTMLElement>(null);
@@ -301,7 +303,9 @@ export default function WeatherApp() {
               </div>
             </div>
             {/* 今日の予報はこれから先のコマだけなので「これから：」とする（いまの天気は上のマークで分かる） */}
-            {todayForecast && <RainLine id="today-rain" day={todayForecast} prefix="これから：" />}
+            {upcoming && (
+              <RainLine id="today-rain" day={upcoming} prefix={upcoming.date === data.today ? "これから：" : "明日："} />
+            )}
             <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
               <Stat label="湿度" value={`${data.current.humidity}%`} />
               <Stat

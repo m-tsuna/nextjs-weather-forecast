@@ -104,9 +104,11 @@ function jstDate(n) {
 
   // T31 今の天気の枠に、今日の雨の一言（にせのデータの今日は降水確率0%）
   const todayRain = await text(page, "#today-rain");
-  // 今日はこれから先のコマだけなので「これから：」。見ている時間の書き方は計算のテストで確かめる
-  const todayOk = todayRain.startsWith("これから：☀ ") && todayRain.includes("雨の心配なし");
-  check("T31", "今の天気の枠に「これから：☀ 雨の心配なし（最大0%・〇時〜24時の予報）」", todayOk, todayRain);
+  // 今日はこれから先のコマだけなので「これから：」。21時〜24時に流すと今日のコマが無いので「明日：」。
+  // 見ている時間の書き方は計算のテストで確かめる
+  const lateNight = new Date(Date.now() + 9 * 3600e3).getUTCHours() >= 21;
+  const todayOk = todayRain.startsWith(lateNight ? "明日：☀ " : "これから：☀ ") && todayRain.includes("雨の心配なし");
+  check("T31", "今の天気の枠に「これから：☀ 雨の心配なし（最大0%・〇時〜24時の予報）」（21時〜24時は「明日：」）", todayOk, todayRain);
 
   // T4 3日後を押すと、その日の予報に変わる
   const d3 = jstDate(3);
@@ -390,6 +392,20 @@ function jstDate(n) {
   const noTable = !(await p3.$("#hourly")) && !(await p3.$("#rain-summary")) && !(await p3.$("#today-rain"));
   check("T27b", "古い形の返事（hours なし）でも止まらず、日ごとの予報は出て表と雨の一言だけ出ない", errors.length === 0 && oldDay.includes("最高 20℃") && noTable, errors.join(" / ") || "エラーなし");
   await c3.close();
+
+  // T31b 21時を過ぎて今日の予報のコマが残っていないとき（返事から今日の分を外して作る）→「明日：」
+  const { context: c4, page: p4 } = await newPage();
+  await p4.setRequestInterception(true);
+  p4.on("request", async (req) => {
+    if (!req.url().includes("/api/weather")) return req.continue();
+    const body = await (await fetch(req.url())).json();
+    body.days = body.days.filter((d) => d.date !== body.today);
+    req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await open(p4);
+  const night = await text(p4, "#today-rain");
+  check("T31b", "今日のコマが残っていない夜は、今の天気の枠に「明日：〜」", night.startsWith("明日：☀ 雨の心配なし"), night);
+  await c4.close();
   await s.stop();
 }
 
