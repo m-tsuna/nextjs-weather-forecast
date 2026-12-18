@@ -385,8 +385,8 @@ function jstDate(n) {
   await p3.click(`button[data-date="${jstDate(3)}"]`);
   await sleep(300);
   const oldDay = await text(p3, "#day-forecast");
-  const noTable = !(await p3.$("#hourly"));
-  check("T27b", "古い形の返事（hours なし）でも止まらず、日ごとの予報は出て表だけ出ない", errors.length === 0 && oldDay.includes("最高 20℃") && noTable, errors.join(" / ") || "エラーなし");
+  const noTable = !(await p3.$("#hourly")) && !(await p3.$("#rain-summary")) && !(await p3.$("#today-rain"));
+  check("T27b", "古い形の返事（hours なし）でも止まらず、日ごとの予報は出て表と雨の一言だけ出ない", errors.length === 0 && oldDay.includes("最高 20℃") && noTable, errors.join(" / ") || "エラーなし");
   await c3.close();
   await s.stop();
 }

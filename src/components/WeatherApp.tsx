@@ -370,6 +370,8 @@ export default function WeatherApp() {
 // 雨の時間の一言（大事なことなので、枠の一番上に大きめの字で出す）。
 // 種類ごとに色も変えるが、☂・🌂・☀ のマークと文でも分かる
 function RainLine({ id, day, prefix = "" }: { id: string; day: DayForecast; prefix?: string }) {
+  // 古い形の返事（hours が無い）では、雨の時間が分からないので出さない（「心配なし」と誤って出さない）
+  if (!day.hours?.length) return null;
   const rain = rainSummary(day.hours, RAIN_POP_THRESHOLD, LIGHT_RAIN_POP);
   const color = {
     rain: "bg-blue-100 text-blue-900",
