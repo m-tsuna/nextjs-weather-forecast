@@ -142,17 +142,15 @@ export function toHour(slot: OwmSlot, hour: number): HourForecast {
 // 雨の時間の一言（F9）。level は見た目（色）を変えるための種類
 export type RainSummary = { level: "rain" | "light" | "none"; text: string; max: number };
 
-// 雲のマークのコマを「雪」とみなす気温（℃）。雪の季節でも、天気のマークは雲で降水確率だけ付くことがあるため
+// この気温（℃。表に出す四捨五入した値）以下のコマは雪とみなす。
+// 雪の季節でも、天気のマークは雲や雨で降水確率だけ付くことがあるため
 const SNOW_TEMP = 2;
 
-// 1コマが雪か雨か（雨か雪かの決め方はここ1か所だけ）：
-//   雪のマーク（13）→ 雪、雲のマーク（02・03・04）→ 気温が2℃以下なら雪、それ以外（雨・晴れ・霧など）→ 雨。
-//   3時間ごとの表の ☂ / ❄ も、ここで決める（一言と表で食い違わないように）
+// 1コマが雪か雨か（雨か雪かの決め方はここ1か所だけ。3時間ごとの表の ☂ / ❄ も同じ）：
+//   雪のマーク（13）か、表に出る気温（四捨五入）が2℃以下なら雪。それ以外は雨。
+//   マークごとに分けると境目の場面が増えるので、目に見える気温1つで決める
 export function isSnowSlot(h: HourForecast): boolean {
-  const code = h.icon.slice(0, 2);
-  if (code === "13") return true;
-  if (["02", "03", "04"].includes(code)) return h.temp <= SNOW_TEMP;
-  return false;
+  return h.icon.startsWith("13") || Math.round(h.temp) <= SNOW_TEMP;
 }
 
 // そのコマの終わりの時（3時間あと）。日をまたぐ分は 24時 で止める（22時のコマが「25時」にならないように）
