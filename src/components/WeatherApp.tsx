@@ -8,13 +8,17 @@ import Calendar, { formatDate } from "./Calendar";
 import { DEFAULT_PLACE, GEOLOCATION_TIMEOUT_MS, MAX_QUERY_LENGTH } from "@/lib/config";
 import { weatherEmoji, type WeatherSummary } from "@/lib/forecast";
 import type { Place } from "@/lib/openweather";
+import { loadSavedPlace, savePlace } from "@/lib/lastPlace";
 
 // サーバーの /api/weather の返事
 type WeatherData = WeatherSummary & { place: Place };
 // 画面に出すエラー（何が起きたか → どうすればよいか）
 type Problem = { message: string; hint: string };
-// 天気を頼む場所。name が無いときはサーバーが地名を調べる（現在地）
-type Target = { lat: number; lon: number; name?: string; region?: string };
+// 天気を頼む場所。name が無いときはサーバーが地名を調べる（現在地）。
+// here は現在地で見た場所か、fromMemory は覚えておいた場所から出したか
+type Target = { lat: number; lon: number; name?: string; region?: string; here?: boolean; fromMemory?: boolean };
+// 覚えておいた場所から出したときの添え書きの種類
+type Remembered = "place" | "here" | null;
 
 const OFFLINE: Problem = {
   message: "インターネットにつながっていません",
@@ -46,7 +50,9 @@ export default function WeatherApp() {
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [selected, setSelected] = useState("");
-  const [lastTarget, setLastTarget] = useState<Target>(DEFAULT_PLACE);
+  const [remembered, setRemembered] = useState<Remembered>(null);
+  // 「もう一度」で頼み直す場所（画面には出さないので ref に置く）
+  const lastTarget = useRef<Target>(DEFAULT_PLACE);
 
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
@@ -71,6 +77,9 @@ export default function WeatherApp() {
         setSelected(result.today); // 都市を変えたら今日に戻す
         setProblem(null);
         setLoading(false);
+        setRemembered(target.fromMemory ? (target.here ? "here" : "place") : null);
+        // 天気を出せた場所だけを覚える（エラーの場所は覚えない）
+        savePlace({ ...result.place, here: Boolean(target.here) });
       })
       .catch((e: Problem) => {
         if (no !== requestNo.current) return;
@@ -81,14 +90,19 @@ export default function WeatherApp() {
 
   // 読み込み中の表示にしてから取りに行く（ボタンを押したとき）
   function load(target: Target) {
-    setLastTarget(target);
+    lastTarget.current = target;
     setLoading(true);
     setProblem(null);
     fetchWeather(target);
   }
 
-  // 最初に開いたとき、東京の天気を出す（最初から「読み込み中」の状態で始まる）
-  useEffect(() => fetchWeather(DEFAULT_PLACE), []);
+  // 最初に開いたとき、最後に見た場所（覚えていなければ東京）の天気を出す（最初から「読み込み中」の状態で始まる）
+  useEffect(() => {
+    const saved = loadSavedPlace();
+    const target: Target = saved ? { ...saved, fromMemory: true } : DEFAULT_PLACE;
+    lastTarget.current = target;
+    fetchWeather(target);
+  }, []);
 
   // 都市名で探す
   async function search(e: React.FormEvent) {
@@ -138,7 +152,7 @@ export default function WeatherApp() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        load({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+        load({ lat: pos.coords.latitude, lon: pos.coords.longitude, here: true });
       },
       (err) => {
         setLocating(false);
@@ -247,7 +261,7 @@ export default function WeatherApp() {
           <ProblemBox problem={problem} />
           <button
             type="button"
-            onClick={() => load(lastTarget)}
+            onClick={() => load(lastTarget.current)}
             className="min-h-11 rounded-xl bg-slate-800 px-5 text-base font-bold text-white hover:bg-slate-900"
           >
             もう一度
@@ -265,6 +279,16 @@ export default function WeatherApp() {
                 <span className="ml-2 text-sm font-normal text-slate-600">（{data.place.region}）</span>
               )}
             </h2>
+            {remembered && (
+              <p id="remembered" className="mt-1 text-sm text-slate-700">
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">
+                  {remembered === "here" ? "前回の現在地" : "前回見た場所"}
+                </span>
+                {remembered === "here" && (
+                  <span className="mt-1 block">いまいる場所が違えば「📍 現在地の天気」を押してください</span>
+                )}
+              </p>
+            )}
             <p className="mt-1 text-sm text-slate-600">今の天気（{data.current.observedTime} 時点）</p>
             <div className="mt-3 flex items-center gap-4" id="current">
               <span className="text-5xl" aria-hidden="true">

@@ -1,4 +1,4 @@
-// 受け入れテスト（T1〜T17）を、画面に出さない Chrome で自動で行うスクリプト。
+// 受け入れテスト（T1〜T17・課題3の T23〜）を、画面に出さない Chrome で自動で行うスクリプト。
 // にせの OpenWeatherMap（tests/fake-owm.mjs）を使うので、本物の鍵も無料枠も使わない。
 // 使い方：npm run build のあと node tests/e2e.mjs
 import puppeteer from "puppeteer-core";
@@ -237,6 +237,82 @@ function jstDate(n) {
   const denied = await text(p2, '[role="alert"]');
   check("T10", "現在地（断る）→ 許可されていません → 都市名で", denied.includes("許可されていません") && denied.includes("都市名"), denied.replace(/\n/g, " "));
   await c2.close();
+  await s.stop();
+}
+
+// ========== 場面2：最後に見た場所を覚える（F7） ==========
+{
+  const s = await scenario({});
+  const { context, page } = await newPage();
+  const STORAGE_KEY = "weather-app:last-place:v1";
+  const placeText = async () => (await text(page, "section[aria-labelledby=place-name]")).replace(/\s+/g, " ");
+  async function searchFor(q) {
+    await page.$eval("#city", (e) => (e.value = ""));
+    await page.type("#city", q);
+    await page.keyboard.press("Enter");
+  }
+  await open(page);
+  const firstTime = await placeText();
+
+  // T23 「札幌」で探す → 開き直すと札幌市が出て「前回見た場所」
+  await searchFor("札幌");
+  await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("札幌市"));
+  await page.waitForFunction(() => !document.querySelector('[role="status"]'));
+  const shownAfterSearch = await page.$("#remembered");
+  await open(page);
+  const reopened = await placeText();
+  check(
+    "T23",
+    "「札幌」で探す → 開き直すと札幌市（0℃）・「前回見た場所」と出る",
+    firstTime.includes("東京都") && !firstTime.includes("前回") && !shownAfterSearch &&
+      reopened.includes("札幌市") && reopened.includes("0℃") && reopened.includes("前回見た場所"),
+    reopened.slice(0, 60),
+  );
+
+  // T26 エラーになった場所は覚えない（圏外で現在地を押す → つながったら開き直す）
+  await context.overridePermissions(BASE, ["geolocation"]);
+  await page.setGeolocation({ latitude: 35.4437, longitude: 139.638 });
+  await page.setOfflineMode(true);
+  await page.click("::-p-text(📍 現在地の天気)");
+  await page.waitForFunction(() => document.querySelector('[role="alert"]')?.innerText.includes("インターネット"), { timeout: 10000 });
+  await page.setOfflineMode(false);
+  await open(page);
+  const afterError = await placeText();
+  check("T26", "エラーのあと開き直すと、前に見た場所（札幌市）のまま", afterError.includes("札幌市") && afterError.includes("前回見た場所"), afterError.slice(0, 40));
+
+  // T24 現在地で見る → 開き直すと「前回の現在地」と、押し直しの案内
+  await page.click("::-p-text(📍 現在地の天気)");
+  await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("横浜市"), { timeout: 10000 });
+  await page.waitForFunction(() => !document.querySelector('[role="status"]'));
+  const reverseBefore = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
+  await open(page);
+  const hereAgain = await placeText();
+  const reverseAfter = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
+  check(
+    "T24",
+    "現在地で見る → 開き直すと横浜市・「前回の現在地」と「📍 現在地の天気を押して」（地名は調べ直さない）",
+    hereAgain.includes("横浜市") && hereAgain.includes("前回の現在地") && hereAgain.includes("現在地の天気」を押してください") &&
+      reverseAfter === reverseBefore,
+    `${hereAgain.slice(0, 70)} / 逆引き ${reverseBefore} → ${reverseAfter}`,
+  );
+
+  // T25 保存の中身が壊れていても止まらず東京。壊れた中身は消える
+  const broken = [];
+  for (const bad of ["{壊れた", JSON.stringify({ name: "x", region: "", lat: 999, lon: 0, here: false }), "null"]) {
+    // 同じタブで続けて開き直すと puppeteer が画面を見失うことがあるので、1回ずつ新しいタブで開く
+    await page.evaluate((k, v) => localStorage.setItem(k, v), STORAGE_KEY, bad);
+    const tab = await context.newPage();
+    await tab.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await tab.goto(BASE, { waitUntil: "load" });
+    await tab.waitForFunction(() => document.querySelector("#place-name") && !document.querySelector('[role="status"]'));
+    const t = (await text(tab, "section[aria-labelledby=place-name]")).replace(/\s+/g, " ");
+    const left = await tab.evaluate((k) => localStorage.getItem(k), STORAGE_KEY);
+    await tab.close();
+    // 東京を出したので、今度は東京が覚えられている（壊れた中身は残っていない）
+    broken.push(t.includes("東京都") && !t.includes("前回") && left !== bad && JSON.parse(left).name === "東京都");
+  }
+  check("T25", "保存の中身が壊れていても止まらず東京が出て、壊れた中身は消える（3通り）", broken.every(Boolean), JSON.stringify(broken));
+  await context.close();
   await s.stop();
 }
 
