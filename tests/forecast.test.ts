@@ -2,7 +2,7 @@
 // 使い方：node --test tests/forecast.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupByDay, summarize, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
+import { groupByDay, summarize, toHour, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
 
 const JST = 9 * 3600; // 日本の時差（秒）
 // 世界標準時の日時 → 1970年からの秒
@@ -42,6 +42,10 @@ test("3時間ごとの予報を日本の日付ごとにまとめる", () => {
     icon: "02n",
     firstHour: 18,
     lastHour: 21,
+    hours: [
+      { hour: 18, temp: 10.4, pop: 10, precip: null, description: "天気02n", icon: "02n" },
+      { hour: 21, temp: 8.2, pop: 35, precip: null, description: "天気01n", icon: "01n" },
+    ],
   });
   assert.equal(days[1].max, 13.1);
   assert.equal(days[1].min, 5.0);
@@ -94,4 +98,14 @@ test("天気の記号を絵文字にする（昼と夜で変わる）", () => {
   assert.equal(weatherEmoji("01n"), "🌙");
   assert.equal(weatherEmoji("10d"), "🌦️");
   assert.equal(weatherEmoji("zz"), "❔");
+});
+
+test("3時間ごとの1コマ：雨と雪の量を足して小数1桁に。降らないときは null（T27・T28）", () => {
+  const rainy = { ...slot("2026-12-19T06:00:00", 7.46, 80, 0.734, "10d"), rain: { "3h": 1.23 }, snow: { "3h": 0.5 } };
+  assert.deepEqual(toHour(rainy, 15), { hour: 15, temp: 7.46, pop: 73, precip: 1.7, description: "天気10d", icon: "10d" });
+  // 量が0や項目が無いときは「—」にするため null
+  assert.equal(toHour(slot("2026-12-19T06:00:00", 7, 80, 0.1), 15).precip, null);
+  assert.equal(toHour({ ...slot("2026-12-19T06:00:00", 7, 80, 0.1), rain: { "3h": 0 } }, 15).precip, null);
+  // 0.04mm のようなごく少ない量は「0mm」と見えないよう 0.1
+  assert.equal(toHour({ ...slot("2026-12-19T06:00:00", 7, 80, 0.3), rain: { "3h": 0.04 } }, 15).precip, 0.1);
 });

@@ -33,3 +33,6 @@ export const GEOLOCATION_TIMEOUT_MS = 10000;
 // 最後に見た場所を覚えておく、ブラウザの中の保存場所（localStorage）の名前。
 // 中身の形を変えるときは v1 → v2 のように名前も変え、古い中身を読まないようにする
 export const LAST_PLACE_STORAGE_KEY = "weather-app:last-place:v1";
+
+// 降水確率がこの値（%）以上の時間を「雨のおそれ」として目立たせる
+export const RAIN_POP_THRESHOLD = 50;

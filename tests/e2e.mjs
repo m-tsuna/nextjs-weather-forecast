@@ -20,8 +20,12 @@ function check(no, name, ok, detail = "") {
 }
 
 // ===== サーバーを立てる・止める =====
+// テストが途中で落ちても、立てたサーバーを必ず止める（残ると次のテストが古いサーバーにつながる）
+const started = [];
+process.on("exit", () => started.forEach((p) => p.kill("SIGINT")));
 function start(cmd, args, env) {
   const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  started.push(p);
   p.output = "";
   p.stdout.on("data", (d) => (p.output += d));
   p.stderr.on("data", (d) => (p.output += d));
@@ -70,6 +74,12 @@ async function open(page) {
   await page.goto(BASE, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
 }
+// 同じタブで開き直す。通信が止まるのを待つ（networkidle0）と puppeteer が画面を見失うことがあるので、
+// 読み込みが終わったら「場所の名前が出て、読み込み中が消える」のを待つ
+async function reopen(page) {
+  await page.goto(BASE, { waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector("#place-name") && !document.querySelector('[role="status"]'), { timeout: 20000 });
+}
 const text = (page, sel) => page.$eval(sel, (e) => e.innerText).catch(() => "");
 
 // その都市（日本）の日付を、今日から n 日後で出す
@@ -110,6 +120,29 @@ function jstDate(n) {
       pressed.pressed === "true" && Number(pressed.weight) >= 700 && pressed.ring,
     `${day.split("\n")[0]} / 太さ${pressed.weight}`,
   );
+
+  // T27 3時間ごとの表：にせのデータ（3日後＝気温 13 + 時/3、12〜18時は降水60%・雨量1.25mm、ほかは30%）と合うか
+  const rows = await page.$$eval("#hourly tbody tr", (trs) =>
+    trs.map((tr) => ({
+      cells: [...tr.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()),
+      rainy: tr.dataset.rainy === "true",
+      weight: Number(getComputedStyle(tr).fontWeight),
+    })),
+  );
+  const expected = [0, 3, 6, 9, 12, 15, 18, 21].map((h) => {
+    const wet = h >= 12 && h <= 18;
+    return { hour: `${h}時`, temp: `${Math.round(13 + h / 3)}℃`, pop: wet ? "☂60%" : "30%", amount: wet ? "1.3mm" : "—", wet };
+  });
+  const tableOk =
+    rows.length === 8 &&
+    rows.every((r, i) => r.cells[0] === expected[i].hour && r.cells[2] === expected[i].temp && r.cells[3] === expected[i].pop && r.cells[4] === expected[i].amount);
+  check("T27", "3日後の3時間ごとの表：8行・時刻・気温・降水確率・雨量がにせのデータと合う", tableOk, rows.map((r) => r.cells.join(" ")).join(" / "));
+
+  // T28 降水確率50%以上の時間は ☂ と太字（色だけで区別しない）、ほかは付かない
+  const marksOk = rows.every((r, i) =>
+    expected[i].wet ? r.rainy && r.cells[3].includes("☂") && r.weight >= 700 : !r.rainy && !r.cells[3].includes("☂") && r.weight < 700,
+  );
+  check("T28", "降水確率50%以上の時間だけ ☂ と太字・雨量が mm で出る", marksOk, rows.map((r) => `${r.cells[0]}:${r.rainy ? "☂" : "-"}${r.weight}`).join(" "));
 
   // T5 予報のない日は押せない（6日後は予報なし）
   const d6 = jstDate(6);
@@ -251,7 +284,7 @@ function jstDate(n) {
     await page.type("#city", q);
     await page.keyboard.press("Enter");
   }
-  await open(page);
+  await reopen(page);
   const firstTime = await placeText();
 
   // T23 「札幌」で探す → 開き直すと札幌市が出て「前回見た場所」
@@ -259,7 +292,7 @@ function jstDate(n) {
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("札幌市"));
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const shownAfterSearch = await page.$("#remembered");
-  await open(page);
+  await reopen(page);
   const reopened = await placeText();
   check(
     "T23",
@@ -276,7 +309,7 @@ function jstDate(n) {
   await page.click("::-p-text(📍 現在地の天気)");
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.innerText.includes("インターネット"), { timeout: 10000 });
   await page.setOfflineMode(false);
-  await open(page);
+  await reopen(page);
   const afterError = await placeText();
   check("T26", "エラーのあと開き直すと、前に見た場所（札幌市）のまま", afterError.includes("札幌市") && afterError.includes("前回見た場所"), afterError.slice(0, 40));
 
@@ -285,7 +318,7 @@ function jstDate(n) {
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("横浜市"), { timeout: 10000 });
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const reverseBefore = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
-  await open(page);
+  await reopen(page);
   const hereAgain = await placeText();
   const reverseAfter = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
   check(
@@ -313,6 +346,25 @@ function jstDate(n) {
   }
   check("T25", "保存の中身が壊れていても止まらず東京が出て、壊れた中身は消える（3通り）", broken.every(Boolean), JSON.stringify(broken));
   await context.close();
+
+  // T27b 公開した直後に、とっておいた古い形の返事（hours が無い）が届いても止まらない
+  const { context: c3, page: p3 } = await newPage();
+  await p3.setRequestInterception(true);
+  p3.on("request", async (req) => {
+    if (!req.url().includes("/api/weather")) return req.continue();
+    const body = await (await fetch(req.url())).json();
+    for (const d of body.days ?? []) delete d.hours;
+    req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  const errors = [];
+  p3.on("pageerror", (e) => errors.push(e.message));
+  await open(p3);
+  await p3.click(`button[data-date="${jstDate(3)}"]`);
+  await sleep(300);
+  const oldDay = await text(p3, "#day-forecast");
+  const noTable = !(await p3.$("#hourly"));
+  check("T27b", "古い形の返事（hours なし）でも止まらず、日ごとの予報は出て表だけ出ない", errors.length === 0 && oldDay.includes("最高 20℃") && noTable, errors.join(" / ") || "エラーなし");
+  await c3.close();
   await s.stop();
 }
 

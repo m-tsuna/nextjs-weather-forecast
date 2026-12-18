@@ -20,6 +20,11 @@ export type OwmSlot = {
   main: { temp: number; humidity: number };
   weather: OwmWeather[];
   pop: number; // 降水確率（0〜1）
+  // 3時間の雨・雪の量（mm）。降らない時間は項目ごと無い。
+  // 説明書は「直前3時間」と書くが、本物の5都市・124コマでは、量はいつも雨のマークと同じコマに付いていた
+  // （2026-12-18 に確かめた）。そのため、そのコマの天気・降水確率と同じ行に出す
+  rain?: { "3h"?: number };
+  snow?: { "3h"?: number };
 };
 
 // 5日分の予報（/data/2.5/forecast）
@@ -40,6 +45,16 @@ export type CurrentWeather = {
   observedTime: string; // 観測した時刻（例：14:30）
 };
 
+// 3時間ごとの1コマ（選んだ日の表に出す）
+export type HourForecast = {
+  hour: number; // その都市の時（0〜21）。このコマは hour 時〜hour+3 時を表す
+  temp: number; // 気温（℃）
+  pop: number; // 降水確率（%）
+  precip: number | null; // 雨と雪の量の合計（mm/3時間）。降らないときは null
+  description: string;
+  icon: string;
+};
+
 export type DayForecast = {
   date: string; // その都市の日付（例：2026-12-20）
   max: number; // 最高気温（℃）
@@ -50,6 +65,7 @@ export type DayForecast = {
   icon: string;
   firstHour: number; // 予報のある最初の時（0〜21）
   lastHour: number; // 予報のある最後の時（0〜21）
+  hours: HourForecast[]; // 3時間ごとの予報（時の早い順）
 };
 
 export type WeatherSummary = {
@@ -103,9 +119,24 @@ export function groupByDay(forecast: OwmForecast): DayForecast[] {
       icon: weather?.icon ?? "",
       firstHour: items[0].hour,
       lastHour: items[items.length - 1].hour,
+      hours: items.map(({ slot, hour }) => toHour(slot, hour)),
     });
   }
   return days.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// 3時間ごとの1コマを、表に出す形にする。雨と雪の量は足して、小数1桁にそろえる。
+// 0.04mm のようなごく少ない量は、降っているのに「0mm」と見えないよう 0.1mm にする
+export function toHour(slot: OwmSlot, hour: number): HourForecast {
+  const amount = (slot.rain?.["3h"] ?? 0) + (slot.snow?.["3h"] ?? 0);
+  return {
+    hour,
+    temp: slot.main.temp,
+    pop: Math.round(slot.pop * 100),
+    precip: amount > 0 ? Math.max(0.1, Math.round(amount * 10) / 10) : null,
+    description: slot.weather[0]?.description ?? "不明",
+    icon: slot.weather[0]?.icon ?? "",
+  };
 }
 
 // 今の天気と5日分の予報を、画面に渡す1つの形にまとめる
