@@ -142,14 +142,34 @@ export function toHour(slot: OwmSlot, hour: number): HourForecast {
 // 雨の時間の一言（F9）。level は見た目（色）を変えるための種類
 export type RainSummary = { level: "rain" | "light" | "none"; text: string; max: number };
 
+// この気温（℃。表に出す四捨五入した値）以下のコマは雪とみなす。
+// 雪の季節でも、天気のマークは雲や雨で降水確率だけ付くことがあるため
+const SNOW_TEMP = 2;
+
+// 1コマが雪か雨か（雨か雪かの決め方はここ1か所だけ。3時間ごとの表の ☂ / ❄ も同じ）：
+//   雪のマーク（13）か、表に出る気温（四捨五入）が2℃以下なら雪。それ以外は雨。
+//   マークごとに分けると境目の場面が増えるので、目に見える気温1つで決める
+export function isSnowSlot(h: HourForecast): boolean {
+  return h.icon.startsWith("13") || Math.round(h.temp) <= SNOW_TEMP;
+}
+
 // そのコマの終わりの時（3時間あと）。日をまたぐ分は 24時 で止める（22時のコマが「25時」にならないように）
 const endOf = (hour: number) => Math.min(hour + 3, 24);
+
+// いくつかのコマが雪か雨か：全部雪なら「雪」、全部雨なら「雨」、混ざれば「雨か雪」
+function kindOf(slots: HourForecast[]): string {
+  const snow = slots.filter(isSnowSlot).length;
+  return snow === slots.length ? "雪" : snow === 0 ? "雨" : "雨か雪";
+}
 
 // 3時間ごとの予報から「☂ 15時〜21時ごろ 雨のおそれ（最大70%）」のような一言を作る。
 //   threshold 以上の時間を「雨のおそれ」とし、続いている時間（3時間おき）は1つにまとめる。
 //   15時のコマは 15時〜18時を表すので、終わりは「最後のコマ + 3時」（21時のコマなら 24時）。
 //   雨か雪かは、まとまりごとに決める（全部が雪のマーク 13 なら雪、混ざれば「雨か雪」）。
 //   threshold 以上が無ければ、light 以上があれば「少なめ」、無ければ「なし」。
+//   「少なめ」「なし」の文も雨か雪かを書き分ける（札幌で小雪なのに「雨の心配」と出たため）。
+//   見るのは、その文を決めたコマだけ：少なめ＝light 以上、なし＝降水確率が0より大きいコマ。
+//   どのコマも0%なら、見るものが無いので「雨の心配なし」
 //   今日の残りや5日目の朝だけのように予報が一部の時間しか無い日は、どの文にも
 //   「（最大20%・15時〜24時の予報）」と見ている時間を書く（見ていない時間まで言わない）
 export function rainSummary(hours: HourForecast[], threshold: number, light: number): RainSummary {
@@ -161,33 +181,32 @@ export function rainSummary(hours: HourForecast[], threshold: number, light: num
   const tail = `（最大${max}%${hours.length < 8 ? `・${first}時〜${last}時の予報` : ""}）`;
   const wet = hours.filter((h) => h.pop >= threshold);
   if (wet.length === 0) {
+    const basis = hours.filter((h) => h.pop >= (max >= light ? light : 1));
+    const kind = basis.length > 0 ? kindOf(basis) : "雨";
     return max >= light
-      ? { level: "light", text: `🌂 雨の心配は少なめ${tail}`, max }
-      : { level: "none", text: `☀ 雨の心配なし${tail}`, max };
+      ? { level: "light", text: `🌂 ${kind}の心配は少なめ${tail}`, max }
+      : { level: "none", text: `☀ ${kind}の心配なし${tail}`, max };
   }
   // 続いている時間をまとめる（例：12・15・21時 → 12〜18時のまとまりと、21時のまとまり）
-  const runs: { start: number; end: number; snow: number; rain: number }[] = [];
+  const runs: { start: number; end: number; slots: HourForecast[] }[] = [];
   for (const h of wet) {
-    const isSnow = h.icon.startsWith("13");
     let last = runs[runs.length - 1];
     if (!last || h.hour !== last.end) {
-      last = { start: h.hour, end: h.hour, snow: 0, rain: 0 };
+      last = { start: h.hour, end: h.hour, slots: [] };
       runs.push(last);
     }
     last.end = endOf(h.hour);
-    if (isSnow) last.snow++;
-    else last.rain++;
+    last.slots.push(h);
   }
-  const kindOf = (r: { snow: number; rain: number }) => (r.rain === 0 ? "雪" : r.snow === 0 ? "雨" : "雨か雪");
-  const kinds = new Set(runs.map(kindOf));
+  const kinds = new Set(runs.map((r) => kindOf(r.slots)));
   const range = (r: { start: number; end: number }) => `${r.start}時〜${r.end}時ごろ`;
   if (kinds.size === 1) {
-    const kind = kindOf(runs[0]);
+    const kind = kindOf(runs[0].slots);
     const times = runs.map(range).join("・");
     return { level: "rain", text: `${kind === "雪" ? "❄" : "☂"} ${times} ${kind}のおそれ${tail}`, max };
   }
   // まとまりごとに種類が違うときは、それぞれに書く
-  const times = runs.map((r) => `${range(r)}（${kindOf(r)}）`).join("・");
+  const times = runs.map((r) => `${range(r)}（${kindOf(r.slots)}）`).join("・");
   return { level: "rain", text: `☂ ${times}のおそれ${tail}`, max };
 }
 

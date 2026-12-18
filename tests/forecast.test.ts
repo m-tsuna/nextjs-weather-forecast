@@ -2,7 +2,7 @@
 // 使い方：node --test tests/forecast.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupByDay, rainSummary, summarize, toHour, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
+import { groupByDay, isSnowSlot, rainSummary, summarize, toHour, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
 
 const JST = 9 * 3600; // 日本の時差（秒）
 // 世界標準時の日時 → 1970年からの秒
@@ -164,4 +164,35 @@ test("時差が3時間の倍数でない都市（パリ：コマが1時・4時�
   assert.equal(paris({ ...full, 19: 60, 22: 70 }), "☂ 19時〜24時ごろ 雨のおそれ（最大70%）");
   // 一部の日（16時から）
   assert.equal(paris({ 16: 10, 19: 10, 22: 10 }), "☀ 雨の心配なし（最大10%・16時〜24時の予報）");
+});
+
+test("雨か雪か：その文を決めたコマだけを、1つの決め方（マーク → 雲なら気温）で見る（T33 の札幌・PR #4 のレビュー）", () => {
+  const at = (hour: number, pop: number, icon: string, temp = 10) => ({ hour, temp, pop, precip: null, description: "", icon });
+  const say = (hours: ReturnType<typeof at>[]) => rainSummary(hours, 50, 30).text;
+  // 札幌：雪のマーク
+  assert.equal(say([at(15, 37, "13n", -1), at(18, 42, "13n", -1), at(21, 20, "04n", -2)]), "🌂 雪の心配は少なめ（最大42%・15時〜24時の予報）");
+  assert.equal(say([at(18, 20, "13n", -1), at(21, 0, "13n", -1)]), "☀ 雪の心配なし（最大20%・18時〜24時の予報）");
+  // 雪の季節に雲のマークで降水確率だけ付く → 気温2℃以下なら雪（指摘3）
+  assert.equal(say([at(18, 35, "04n", -2), at(21, 40, "04n", -2)]), "🌂 雪の心配は少なめ（最大40%・18時〜24時の予報）");
+  assert.equal(say([at(18, 35, "04n", 8), at(21, 40, "04n", 8)]), "🌂 雨の心配は少なめ（最大40%・18時〜24時の予報）");
+  // 少なめは 30%以上のコマだけで決める。5%の雪のコマは見ない（指摘1）
+  assert.equal(say([at(15, 40, "10d"), at(18, 0, "04n"), at(21, 5, "13n", -1)]), "🌂 雨の心配は少なめ（最大40%・15時〜24時の予報）");
+  // 雨のおそれの文も同じ決め方：雲のマークでも暖かければ雨、寒ければ雪（指摘2）
+  assert.equal(say([at(15, 55, "04n", -1), at(18, 60, "13n", -1)]), "❄ 15時〜21時ごろ 雪のおそれ（最大60%・15時〜21時の予報）");
+  // 混ざれば「雨か雪」
+  assert.equal(say([at(15, 40, "10d"), at(18, 40, "13n", -1)]), "🌂 雨か雪の心配は少なめ（最大40%・15時〜21時の予報）");
+  // 暖かい日の曇り0%は今までどおり「雨」
+  assert.equal(say([at(18, 0, "04n"), at(21, 0, "04n")]), "☀ 雨の心配なし（最大0%・18時〜24時の予報）");
+  // 寒くて乾いた日（どのコマも0%）は、見るコマが無いので「雨」（PR #4 のレビュー2回目）
+  assert.equal(say([at(18, 0, "01n", 1), at(21, 0, "04n", -1)]), "☀ 雨の心配なし（最大0%・18時〜24時の予報）");
+  // マークに関係なく、表に出る気温（四捨五入）が2℃以下なら雪（レビュー3・4回目：02 の雲・氷点下の雨のマーク）
+  assert.equal(say([at(15, 35, "02n", -3), at(18, 30, "02n", -3)]), "🌂 雪の心配は少なめ（最大35%・15時〜21時の予報）");
+  assert.equal(say([at(15, 60, "10n", -3)]), "❄ 15時〜18時ごろ 雪のおそれ（最大60%・15時〜18時の予報）");
+  // 表で同じ「2℃」に見えるコマは、同じ扱い（1.6℃ も 2.4℃ も雪）
+  assert.equal(isSnowSlot(at(15, 55, "04n", 1.6)), isSnowSlot(at(18, 55, "04n", 2.4)));
+  assert.equal(isSnowSlot(at(15, 55, "04n", 2.5)), false); // 表では 3℃
+  // 表の ☂ / ❄ も同じ決め方
+  assert.equal(isSnowSlot(at(15, 60, "04n", -1)), true);
+  assert.equal(isSnowSlot(at(15, 60, "04n", 5)), false);
+  assert.equal(isSnowSlot(at(15, 60, "13n", 5)), true);
 });
