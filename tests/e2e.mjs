@@ -106,7 +106,7 @@ function jstDate(n) {
   const todayRain = await text(page, "#today-rain");
   // 今日はこれから先のコマだけなので「これから：」。見ている時間の書き方は計算のテストで確かめる
   const todayOk = todayRain.startsWith("これから：☀ ") && todayRain.includes("雨の心配なし");
-  check("T31", "今の天気の枠に「これから：☀ 〇時〜24時は雨の心配なし」", todayOk, todayRain);
+  check("T31", "今の天気の枠に「これから：☀ 雨の心配なし（最大0%・〇時〜24時の予報）」", todayOk, todayRain);
 
   // T4 3日後を押すと、その日の予報に変わる
   const d3 = jstDate(3);
