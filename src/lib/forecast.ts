@@ -142,6 +142,9 @@ export function toHour(slot: OwmSlot, hour: number): HourForecast {
 // 雨の時間の一言（F9）。level は見た目（色）を変えるための種類
 export type RainSummary = { level: "rain" | "light" | "none"; text: string; max: number };
 
+// そのコマの終わりの時（3時間あと）。日をまたぐ分は 24時 で止める（22時のコマが「25時」にならないように）
+const endOf = (hour: number) => Math.min(hour + 3, 24);
+
 // 3時間ごとの予報から「☂ 15時〜21時ごろ 雨のおそれ（最大70%）」のような一言を作る。
 //   threshold 以上の時間を「雨のおそれ」とし、続いている時間（3時間おき）は1つにまとめる。
 //   15時のコマは 15時〜18時を表すので、終わりは「最後のコマ + 3時」（21時のコマなら 24時）。
@@ -153,9 +156,11 @@ export function rainSummary(hours: HourForecast[], threshold: number, light: num
   const max = Math.max(0, ...hours.map((h) => h.pop));
   const wet = hours.filter((h) => h.pop >= threshold);
   if (wet.length === 0) {
+    // 1日は8コマ。少ないときだけ見ている時間を書く（パリのように時差が3時間の倍数でない都市は
+    // コマが 1時・4時…22時 になるので、「0時から始まるか」では決めない）
     const first = hours[0]?.hour ?? 0;
-    const last = (hours[hours.length - 1]?.hour ?? 21) + 3;
-    const scope = first > 0 || last < 24 ? `${first}時〜${last}時は` : "";
+    const last = endOf(hours[hours.length - 1]?.hour ?? 21);
+    const scope = hours.length < 8 ? `${first}時〜${last}時は` : "";
     return max >= light
       ? { level: "light", text: `🌂 ${scope}雨の心配は少なめ（最大${max}%）`, max }
       : { level: "none", text: `☀ ${scope}雨の心配なし（最大${max}%）`, max };
@@ -169,7 +174,7 @@ export function rainSummary(hours: HourForecast[], threshold: number, light: num
       last = { start: h.hour, end: h.hour, snow: 0, rain: 0 };
       runs.push(last);
     }
-    last.end = h.hour + 3;
+    last.end = endOf(h.hour);
     if (isSnow) last.snow++;
     else last.rain++;
   }

@@ -152,3 +152,15 @@ test("雨か雪かは、まとまりごとに決める（レビュー指摘3）"
   const inRun = [...hrs({ 18: 60 }, "10n"), ...hrs({ 21: 60 }, "13n")];
   assert.equal(rainSummary(inRun, 50, 30).text, "☂ 18時〜24時ごろ 雨か雪のおそれ（最大60%）");
 });
+
+test("時差が3時間の倍数でない都市（パリ：コマが1時・4時…22時）でも、25時のような時刻を出さない（レビュー2回目）", () => {
+  const paris = (pops: Record<number, number>) => rainSummary(hrs(pops), 50, 30).text;
+  const full = Object.fromEntries([1, 4, 7, 10, 13, 16, 19, 22].map((h) => [h, 10]));
+  // 8コマそろった日は1日全体なので、時間を書かない
+  assert.equal(paris(full), "☀ 雨の心配なし（最大10%）");
+  // 22時のコマの終わりは24時
+  assert.equal(paris({ ...full, 22: 60 }), "☂ 22時〜24時ごろ 雨のおそれ（最大60%）");
+  assert.equal(paris({ ...full, 19: 60, 22: 70 }), "☂ 19時〜24時ごろ 雨のおそれ（最大70%）");
+  // 一部の日（16時から）
+  assert.equal(paris({ 16: 10, 19: 10, 22: 10 }), "☀ 16時〜24時は雨の心配なし（最大10%）");
+});
