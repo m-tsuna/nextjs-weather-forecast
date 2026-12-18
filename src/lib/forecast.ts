@@ -146,12 +146,12 @@ export type RainSummary = { level: "rain" | "light" | "none"; text: string; max:
 const SNOW_TEMP = 2;
 
 // 1コマが雪か雨か（雨か雪かの決め方はここ1か所だけ）：
-//   雪のマーク（13）→ 雪、雨のマーク（09 にわか雨・10 雨・11 雷雨）→ 雨、それ以外（雲など）→ 気温が2℃以下なら雪
+//   雪のマーク（13）→ 雪、雲のマーク（03・04）→ 気温が2℃以下なら雪、それ以外（雨・晴れ・霧など）→ 雨
 function isSnowSlot(h: HourForecast): boolean {
   const code = h.icon.slice(0, 2);
   if (code === "13") return true;
-  if (["09", "10", "11"].includes(code)) return false;
-  return h.temp <= SNOW_TEMP;
+  if (code === "03" || code === "04") return h.temp <= SNOW_TEMP;
+  return false;
 }
 
 // そのコマの終わりの時（3時間あと）。日をまたぐ分は 24時 で止める（22時のコマが「25時」にならないように）
@@ -169,7 +169,8 @@ function kindOf(slots: HourForecast[]): string {
 //   雨か雪かは、まとまりごとに決める（全部が雪のマーク 13 なら雪、混ざれば「雨か雪」）。
 //   threshold 以上が無ければ、light 以上があれば「少なめ」、無ければ「なし」。
 //   「少なめ」「なし」の文も雨か雪かを書き分ける（札幌で小雪なのに「雨の心配」と出たため）。
-//   見るのは、その文を決めたコマだけ：少なめ＝light 以上、なし＝降水確率が0より大きいコマ（無ければ全部）
+//   見るのは、その文を決めたコマだけ：少なめ＝light 以上、なし＝降水確率が0より大きいコマ。
+//   どのコマも0%なら、見るものが無いので「雨の心配なし」
 //   今日の残りや5日目の朝だけのように予報が一部の時間しか無い日は、どの文にも
 //   「（最大20%・15時〜24時の予報）」と見ている時間を書く（見ていない時間まで言わない）
 export function rainSummary(hours: HourForecast[], threshold: number, light: number): RainSummary {
@@ -181,8 +182,7 @@ export function rainSummary(hours: HourForecast[], threshold: number, light: num
   const tail = `（最大${max}%${hours.length < 8 ? `・${first}時〜${last}時の予報` : ""}）`;
   const wet = hours.filter((h) => h.pop >= threshold);
   if (wet.length === 0) {
-    const some = hours.filter((h) => h.pop > 0);
-    const basis = max >= light ? hours.filter((h) => h.pop >= light) : some.length > 0 ? some : hours;
+    const basis = hours.filter((h) => h.pop >= (max >= light ? light : 1));
     const kind = basis.length > 0 ? kindOf(basis) : "雨";
     return max >= light
       ? { level: "light", text: `🌂 ${kind}の心配は少なめ${tail}`, max }
