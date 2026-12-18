@@ -336,6 +336,25 @@ function jstDate(n) {
   }
   check("T25", "保存の中身が壊れていても止まらず東京が出て、壊れた中身は消える（3通り）", broken.every(Boolean), JSON.stringify(broken));
   await context.close();
+
+  // T27b 公開した直後に、とっておいた古い形の返事（hours が無い）が届いても止まらない
+  const { context: c3, page: p3 } = await newPage();
+  await p3.setRequestInterception(true);
+  p3.on("request", async (req) => {
+    if (!req.url().includes("/api/weather")) return req.continue();
+    const body = await (await fetch(req.url())).json();
+    for (const d of body.days ?? []) delete d.hours;
+    req.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  const errors = [];
+  p3.on("pageerror", (e) => errors.push(e.message));
+  await open(p3);
+  await p3.click(`button[data-date="${jstDate(3)}"]`);
+  await sleep(300);
+  const oldDay = await text(p3, "#day-forecast");
+  const noTable = !(await p3.$("#hourly"));
+  check("T27b", "古い形の返事（hours なし）でも止まらず、日ごとの予報は出て表だけ出ない", errors.length === 0 && oldDay.includes("最高 20℃") && noTable, errors.join(" / ") || "エラーなし");
+  await c3.close();
   await s.stop();
 }
 

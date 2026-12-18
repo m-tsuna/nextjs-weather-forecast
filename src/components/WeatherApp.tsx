@@ -350,7 +350,8 @@ export default function WeatherApp() {
                   <Stat label="湿度" value={`${day.humidity}%`} note="平均" />
                   <Stat label="降水確率" value={`${day.pop}%`} note="その日の最大" />
                 </dl>
-                <HourTable hours={day.hours} />
+                {/* 公開した直後は、とっておいた古い形の返事（hours が無い）が届くことがあるので、無ければ表を出さない */}
+                {day.hours?.length > 0 && <HourTable hours={day.hours} />}
                 <p className="mt-3 text-sm text-slate-600">
                   予報のある時間：{day.firstHour}時〜{day.lastHour}時（3時間ごとの予報から計算）
                 </p>
@@ -367,7 +368,10 @@ export default function WeatherApp() {
 function HourTable({ hours }: { hours: HourForecast[] }) {
   return (
     <table id="hourly" className="mt-4 w-full table-fixed border-collapse text-center text-base">
-      <caption className="mb-1 text-left text-base font-semibold">3時間ごとの予報</caption>
+      <caption className="mb-1 text-left text-base font-semibold">
+        3時間ごとの予報
+        <span className="block text-sm font-normal text-slate-600">各行はその時刻から3時間（例：15時＝15〜18時）</span>
+      </caption>
       <thead>
         <tr className="text-sm text-slate-600">
           <th scope="col" className="w-[18%] py-1 font-normal">時刻</th>

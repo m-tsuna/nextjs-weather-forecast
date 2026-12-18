@@ -100,12 +100,26 @@ test("天気の記号を絵文字にする（昼と夜で変わる）", () => {
   assert.equal(weatherEmoji("zz"), "❔");
 });
 
-test("3時間ごとの1コマ：雨と雪の量を足して小数1桁に。降らないときは null（T27・T28）", () => {
-  const rainy = { ...slot("2026-12-19T06:00:00", 7.46, 80, 0.734, "10d"), rain: { "3h": 1.23 }, snow: { "3h": 0.5 } };
-  assert.deepEqual(toHour(rainy, 15), { hour: 15, temp: 7.46, pop: 73, precip: 1.7, description: "天気10d", icon: "10d" });
-  // 量が0や項目が無いときは「—」にするため null
-  assert.equal(toHour(slot("2026-12-19T06:00:00", 7, 80, 0.1), 15).precip, null);
-  assert.equal(toHour({ ...slot("2026-12-19T06:00:00", 7, 80, 0.1), rain: { "3h": 0 } }, 15).precip, null);
-  // 0.04mm のようなごく少ない量は「0mm」と見えないよう 0.1
-  assert.equal(toHour({ ...slot("2026-12-19T06:00:00", 7, 80, 0.3), rain: { "3h": 0.04 } }, 15).precip, 0.1);
+test("3時間ごとの1コマ：雨の量は次のコマ（直前3時間）から。雨と雪を足して小数1桁、降らない・分からないときは null（T27・T28）", () => {
+  const now = slot("2026-12-19T06:00:00", 7.46, 80, 0.734, "10d"); // 日本の15時
+  const next = { ...slot("2026-12-19T09:00:00", 6, 80, 0.2), rain: { "3h": 1.23 }, snow: { "3h": 0.5 } }; // 18時（15〜18時の量）
+  assert.deepEqual(toHour(now, 15, next), { hour: 15, temp: 7.46, pop: 73, precip: 1.7, description: "天気10d", icon: "10d" });
+  // 自分のコマの量（12〜15時の分）は使わない
+  assert.equal(toHour({ ...now, rain: { "3h": 9 } }, 15, slot("2026-12-19T09:00:00", 6, 80, 0)).precip, null);
+  // 次のコマが無い（予報の最後）ときは null
+  assert.equal(toHour({ ...now, rain: { "3h": 9 } }, 15).precip, null);
+  // 量が0のときも null、ごく少ない量は 0.1
+  assert.equal(toHour(now, 15, { ...next, rain: { "3h": 0 }, snow: undefined }).precip, null);
+  assert.equal(toHour(now, 15, { ...next, rain: { "3h": 0.04 }, snow: undefined }).precip, 0.1);
+});
+
+test("日ごとにまとめても、雨の量は次のコマから取る（日をまたぐ 21時 → 翌0時も）", () => {
+  const list = [
+    slot("2026-12-19T09:00:00", 8, 60, 0.6), // 12/19 18時
+    { ...slot("2026-12-19T12:00:00", 8, 60, 0.6), rain: { "3h": 2 } }, // 12/19 21時（18〜21時の量）
+    { ...slot("2026-12-19T15:00:00", 8, 60, 0.6), rain: { "3h": 3 } }, // 12/20 0時（21〜24時の量）
+  ];
+  const days = groupByDay({ list, city: { timezone: JST } });
+  assert.deepEqual(days[0].hours.map((h) => h.precip), [2, 3]);
+  assert.deepEqual(days[1].hours.map((h) => h.precip), [null]);
 });

@@ -48,8 +48,9 @@ function forecast(lat) {
       weather: [dayIndex % 2 ? { id: 500, description: "小雨", icon: "10d" } : { id: 800, description: "晴天", icon: "01d" }],
       // 12時・15時・18時は その日の最大、ほかは半分（例：3日後は 12〜18時が60%、ほかは30%）
       pop: Math.min(1, dayIndex * 0.2) * (hour >= 12 && hour <= 18 ? 1 : 0.5),
-      // 降水確率50%以上の時間だけ雨の量を付ける（本物も降らない時間は rain が無い）
-      ...(dayIndex * 0.2 >= 0.5 && hour >= 12 && hour <= 18 ? { rain: { "3h": 1.25 } } : {}),
+      // 雨の量は本物と同じく「直前3時間」の量。12〜21時に降る日は、15・18・21時のコマが量を持つ
+      // （画面では 12・15・18時の行に出る）。本物も降らない時間は rain が無い
+      ...(dayIndex * 0.2 >= 0.5 && hour >= 15 && hour <= 21 ? { rain: { "3h": 1.25 } } : {}),
     };
   });
   return { list, city: { timezone: JST } };
