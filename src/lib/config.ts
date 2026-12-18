@@ -1,0 +1,31 @@
+// アプリ全体の設定値をまとめたファイル。変えたいときはここだけ直す。
+
+// OpenWeatherMap の住所（テストのときは、にせのサーバーに向けるため環境変数で差し替えられる）
+export const OPENWEATHER_BASE_URL =
+  process.env.OPENWEATHER_BASE_URL ?? "https://api.openweathermap.org";
+
+// 鍵を入れる環境変数の名前（NEXT_PUBLIC_ を付けないので、ブラウザには送られない）
+export const API_KEY_ENV_NAME = "OPENWEATHER_API_KEY";
+
+// 同じ場所・同じ都市名の結果をとっておく時間（秒）。無料枠を使い切られないようにする
+export const CACHE_SECONDS = 600;
+
+// 天気会社の返事を待つ最長の時間（ミリ秒）
+export const UPSTREAM_TIMEOUT_MS = 8000;
+
+// 都市を探したときに出す候補の数（OpenWeatherMap の上限は5）
+export const GEOCODE_LIMIT = 5;
+
+// 都市名の文字数の上限
+export const MAX_QUERY_LENGTH = 50;
+
+// 最初に開いたときに出す都市（住んでいる地域が分からないよう、東京にしておく）
+export const DEFAULT_PLACE = {
+  name: "東京都",
+  region: "日本",
+  lat: 35.6895,
+  lon: 139.6917,
+};
+
+// 現在地を調べるのを諦めるまでの時間（ミリ秒）
+export const GEOLOCATION_TIMEOUT_MS = 10000;

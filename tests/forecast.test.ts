@@ -1,0 +1,97 @@
+// 日ごとにまとめる計算（src/lib/forecast.ts）を、答えの分かるデータで確かめるテスト。
+// 使い方：node --test tests/forecast.test.ts
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { groupByDay, summarize, toLocal, weatherEmoji, type OwmSlot } from "../src/lib/forecast.ts";
+
+const JST = 9 * 3600; // 日本の時差（秒）
+// 世界標準時の日時 → 1970年からの秒
+const utc = (iso: string) => Date.parse(`${iso}Z`) / 1000;
+const slot = (iso: string, temp: number, humidity: number, pop: number, icon = "01d"): OwmSlot => ({
+  dt: utc(iso),
+  main: { temp, humidity },
+  weather: [{ id: 800, description: `天気${icon}`, icon }],
+  pop,
+});
+
+test("時差を足して、その都市の日付と時を出す（世界標準時 15時 = 日本の翌日0時）", () => {
+  assert.deepEqual(toLocal(utc("2026-12-18T15:00:00"), JST), { date: "2026-12-19", hour: 0, minute: 0 });
+  assert.deepEqual(toLocal(utc("2026-12-18T05:30:00"), JST), { date: "2026-12-18", hour: 14, minute: 30 });
+});
+
+test("3時間ごとの予報を日本の日付ごとにまとめる", () => {
+  const list = [
+    // 12/18（日本時間 18時・21時）
+    slot("2026-12-18T09:00:00", 10.4, 50, 0.1, "02n"),
+    slot("2026-12-18T12:00:00", 8.2, 60, 0.35, "01n"),
+    // 12/19（日本時間 0時・12時・15時）
+    slot("2026-12-18T15:00:00", 5.0, 70, 0.0, "01n"),
+    slot("2026-12-19T03:00:00", 12.6, 40, 0.874, "10d"),
+    slot("2026-12-19T06:00:00", 13.1, 45, 0.2, "04d"),
+  ];
+  const days = groupByDay({ list, city: { timezone: JST } });
+  assert.equal(days.length, 2);
+
+  assert.deepEqual(days[0], {
+    date: "2026-12-18",
+    max: 10.4,
+    min: 8.2,
+    humidity: 55, // (50+60)/2
+    pop: 35, // 一番高い 0.35 → 35%
+    description: "天気02n", // 12時に近いのは18時のコマ
+    icon: "02n",
+    firstHour: 18,
+    lastHour: 21,
+  });
+  assert.equal(days[1].max, 13.1);
+  assert.equal(days[1].min, 5.0);
+  assert.equal(days[1].humidity, 52); // (70+40+45)/3 = 51.67 → 52
+  assert.equal(days[1].pop, 87); // 0.874 → 87%
+  assert.equal(days[1].icon, "10d"); // 12時のコマ
+  assert.equal(days[1].firstHour, 0);
+  assert.equal(days[1].lastHour, 15);
+});
+
+test("代表の天気は、その日で一番多い天気（お昼の1コマだけ雨でも曇りと出す）", () => {
+  // 2026-12-18 に本物で起きた形：12時だけ小雨（10d）、ほかは曇り（04d・03d）
+  const hours = [0, 3, 6, 9, 12, 15, 18, 21];
+  const icons = ["04n", "04n", "04d", "04d", "10d", "04d", "03n", "03n"];
+  const list = hours.map((h, i) =>
+    slot(new Date(Date.UTC(2026, 11, 18, h) - JST * 1000).toISOString().slice(0, 19), 8, 60, 0, icons[i]),
+  );
+  const [day] = groupByDay({ list, city: { timezone: JST } });
+  assert.equal(day.firstHour, 0);
+  assert.equal(day.icon.slice(0, 2), "04"); // 曇り（04）が5コマで一番多い
+  assert.equal(day.icon, "04d"); // 曇りのうち12時に近いのは 9時・15時 → 早い方の 9時
+});
+
+test("今の天気：降水確率は最初のコマ、昨日の分は外す、時刻は 14:05 の形", () => {
+  const current = {
+    dt: utc("2026-12-18T05:05:00"), // 日本時間 14:05
+    timezone: JST,
+    main: { temp: 11.5, feels_like: 9.8, humidity: 48 },
+    weather: [{ id: 800, description: "晴天", icon: "01d" }],
+  };
+  const forecast = {
+    list: [
+      slot("2026-12-17T14:00:00", 3, 80, 0.9), // 日本時間 12/17 23時（昨日。外れるはず）
+      slot("2026-12-18T06:00:00", 12, 50, 0.25),
+    ],
+    city: { timezone: JST },
+  };
+  const s = summarize(current, forecast);
+  assert.equal(s.today, "2026-12-18");
+  assert.equal(s.current.observedTime, "14:05");
+  assert.equal(s.current.pop, 90); // 最初のコマ（list[0]）の値
+  assert.deepEqual(
+    s.days.map((d) => d.date),
+    ["2026-12-18"],
+  );
+});
+
+test("天気の記号を絵文字にする（昼と夜で変わる）", () => {
+  assert.equal(weatherEmoji("01d"), "☀️");
+  assert.equal(weatherEmoji("01n"), "🌙");
+  assert.equal(weatherEmoji("10d"), "🌦️");
+  assert.equal(weatherEmoji("zz"), "❔");
+});

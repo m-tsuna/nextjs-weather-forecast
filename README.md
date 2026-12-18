@@ -1,36 +1,71 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 天気予報アプリ（nextjs-weather-forecast）
 
-## Getting Started
+公開 URL：（公開後に記入）
 
-First, run the development server:
+都市名か現在地の **気温・天気・湿度・降水確率** を表示し、**カレンダーで日付を選ぶと、その日の予報（5日先まで）** に切り替わる Web アプリです。天気のデータは [OpenWeatherMap](https://openweathermap.org/) の API から取得しています。
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+![画面](docs/screenshot.png)
+
+## できること
+
+- 都市名を日本語で探す（同じ名前の都市が複数あれば、地域付きの候補から選ぶ）
+- 「📍 現在地の天気」ボタンで、いる場所の天気を出す
+- 今の天気：気温・天気・湿度・これから3時間の降水確率・体感温度
+- カレンダーで日付を選ぶ：その日の最高・最低気温、天気、湿度（平均）、降水確率（その日の最大）
+- エラーのときは「何が起きたか → どうすればよいか」を表示
+
+## 使う技術
+
+| 分類 | 使ったもの |
+|---|---|
+| 言語 | TypeScript |
+| 枠組み | Next.js 16.5（App Router・Route Handler）、React 19.3 |
+| 見た目 | Tailwind CSS 4 |
+| 天気の API | OpenWeatherMap（Current Weather・5 Day / 3 Hour Forecast・Geocoding）無料プラン |
+| 公開 | Vercel |
+| テスト | Node の `node:test`（計算）、puppeteer-core（画面の自動操作）、にせの OpenWeatherMap |
+
+## 仕組み
+
+```
+ブラウザ（画面）──/api/weather──▶ Next.js のサーバー（Route Handler）──鍵を付けて──▶ OpenWeatherMap
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- API キーはサーバーだけで使い、ブラウザには送りません（環境変数の名前に `NEXT_PUBLIC_` を付けない）
+- 同じ場所の結果は10分間とっておき、無料枠を使い切られないようにしています
+- 無料プランの予報は3時間ごとなので、日ごとの値はアプリの中で計算しています（`src/lib/forecast.ts`）
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 事前準備
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Node.js（20 以上）を入れる
+2. [OpenWeatherMap](https://home.openweathermap.org/users/sign_up) でアカウントを作り、メールの確認をする
+3. ログイン後の「API keys」のページで鍵をコピーする（登録してから使えるようになるまで、最大2時間ほどかかることがあります）
 
-## Learn More
+## 秘密ファイル（API キー）の用意
 
-To learn more about Next.js, take a look at the following resources:
+`.env.example` を `.env.local` という名前でコピーし、`=` の後ろに鍵を貼ります。
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+OPENWEATHER_API_KEY=ここに鍵
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`.env.local` は `.gitignore` に入っているので GitHub には載りません。
+Vercel で公開するときは、プロジェクトの Settings → Environment Variables に同じ名前・同じ値を入れます。
 
-## Deploy on Vercel
+## 使い方
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm install
+npm run dev        # http://localhost:3000 を開く
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## テスト
+
+```bash
+npm test                       # 日ごとにまとめる計算のテスト
+npm run build && npm run test:e2e   # 画面の受け入れテスト（にせの OpenWeatherMap を使うので鍵も無料枠も使わない）
+```
+
+## 対象外
+
+- 6日先より後の予報（OpenWeatherMap の One Call API 3.0 が必要で、カードの登録が要るため）
