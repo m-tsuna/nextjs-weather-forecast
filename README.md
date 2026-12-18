@@ -1,6 +1,6 @@
 # 天気予報アプリ（nextjs-weather-forecast）
 
-公開 URL：（公開後に記入）
+公開 URL：https://nextjs-weather-forecast-delta.vercel.app
 
 都市名か現在地の **気温・天気・湿度・降水確率** を表示し、**カレンダーで日付を選ぶと、その日の予報（5日先まで）** に切り替わる Web アプリです。天気のデータは [OpenWeatherMap](https://openweathermap.org/) の API から取得しています。
 
