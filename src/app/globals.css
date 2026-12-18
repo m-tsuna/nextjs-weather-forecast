@@ -18,3 +18,23 @@ body {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
 }
+
+/* 選んだ日の予報が切り替わったとき、枠を一瞬青く光らせる */
+@keyframes flash {
+  0% {
+    box-shadow: 0 0 0 4px #3b82f6;
+    background-color: #eff6ff;
+  }
+  100% {
+    box-shadow: 0 0 0 1px #e2e8f0;
+    background-color: #ffffff;
+  }
+}
+.flash {
+  animation: flash 0.9s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    animation: none;
+  }
+}

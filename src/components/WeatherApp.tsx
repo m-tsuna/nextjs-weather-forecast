@@ -160,10 +160,22 @@ export default function WeatherApp() {
 
   const day = data?.days.find((d) => d.date === selected);
 
+  // カレンダーで日付を選ぶ。スマホで予報が画面の外（下）にあるときは、そこまで送る
+  const dayRef = useRef<HTMLElement>(null);
+  function selectDate(date: string) {
+    setSelected(date);
+    requestAnimationFrame(() => {
+      const box = dayRef.current?.getBoundingClientRect();
+      if (box && box.bottom > window.innerHeight) {
+        dayRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      }
+    });
+  }
+
   return (
     <div className="space-y-5">
       {/* ===== 場所を選ぶ ===== */}
-      <section className="space-y-3">
+      <section className="space-y-3 md:max-w-xl">
         <form onSubmit={search} className="flex gap-2">
           <label htmlFor="city" className="sr-only">
             都市名
@@ -274,46 +286,52 @@ export default function WeatherApp() {
             </dl>
           </section>
 
-          <Calendar
-            key={`${data.place.lat},${data.place.lon},${data.today}`}
-            availableDates={data.days.map((d) => d.date)}
-            today={data.today}
-            selected={selected}
-            onSelect={setSelected}
-          />
+          {/* PC など横に広い画面では、カレンダーの右隣に選んだ日の予報を並べる（下で切り替わると気付きにくいため） */}
+          <div className="grid gap-5 md:grid-cols-2 md:items-start">
+            <Calendar
+              key={`${data.place.lat},${data.place.lon},${data.today}`}
+              availableDates={data.days.map((d) => d.date)}
+              today={data.today}
+              selected={selected}
+              onSelect={selectDate}
+            />
 
-          {day && (
-            <section
-              id="day-forecast"
-              className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
-              aria-live="polite"
-            >
-              <h2 className="text-xl font-bold">
-                {formatDate(day.date)}
-                {day.date === data.today ? "（今日）" : ""}の予報
-              </h2>
-              <div className="mt-3 flex items-center gap-4">
-                <span className="text-5xl" aria-hidden="true">
-                  {weatherEmoji(day.icon)}
-                </span>
-                <div>
-                  <p className="text-lg">{day.description}</p>
-                  <p className="text-2xl font-bold">
-                    <span className="text-red-700">最高 {round(day.max)}</span>
-                    <span className="mx-1 text-slate-400">/</span>
-                    <span className="text-blue-700">最低 {round(day.min)}</span>
-                  </p>
+            {day && (
+              <section
+                // 日付が変わるたびに作り直し、枠を一瞬光らせる（切り替わったことに気付けるように）
+                key={day.date}
+                ref={dayRef}
+                id="day-forecast"
+                className="flash rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200"
+                aria-live="polite"
+              >
+                <h2 className="text-xl font-bold">
+                  {formatDate(day.date)}
+                  {day.date === data.today ? "（今日）" : ""}の予報
+                </h2>
+                <div className="mt-3 flex items-center gap-4">
+                  <span className="text-5xl" aria-hidden="true">
+                    {weatherEmoji(day.icon)}
+                  </span>
+                  <div>
+                    <p className="text-lg">{day.description}</p>
+                    <p className="text-2xl font-bold">
+                      <span className="text-red-700">最高 {round(day.max)}</span>
+                      <span className="mx-1 text-slate-400">/</span>
+                      <span className="text-blue-700">最低 {round(day.min)}</span>
+                    </p>
+                  </div>
                 </div>
-              </div>
-              <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
-                <Stat label="湿度" value={`${day.humidity}%`} note="平均" />
-                <Stat label="降水確率" value={`${day.pop}%`} note="その日の最大" />
-              </dl>
-              <p className="mt-3 text-sm text-slate-600">
-                予報のある時間：{day.firstHour}時〜{day.lastHour}時（3時間ごとの予報から計算）
-              </p>
-            </section>
-          )}
+                <dl className="mt-4 grid grid-cols-2 gap-2 text-center">
+                  <Stat label="湿度" value={`${day.humidity}%`} note="平均" />
+                  <Stat label="降水確率" value={`${day.pop}%`} note="その日の最大" />
+                </dl>
+                <p className="mt-3 text-sm text-slate-600">
+                  予報のある時間：{day.firstHour}時〜{day.lastHour}時（3時間ごとの予報から計算）
+                </p>
+              </section>
+            )}
+          </div>
         </div>
       )}
     </div>
