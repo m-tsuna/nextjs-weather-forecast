@@ -370,7 +370,7 @@ function HourTable({ hours }: { hours: HourForecast[] }) {
     <table id="hourly" className="mt-4 w-full table-fixed border-collapse text-center text-base">
       <caption className="mb-1 text-left text-base font-semibold">
         3時間ごとの予報
-        <span className="block text-sm font-normal text-slate-600">各行はその時刻から3時間（例：15時＝15〜18時）</span>
+        <span className="block text-sm font-normal text-slate-600">各行はその時刻から3時間の予報（例：15時＝15〜18時ごろ）</span>
       </caption>
       <thead>
         <tr className="text-sm text-slate-600">

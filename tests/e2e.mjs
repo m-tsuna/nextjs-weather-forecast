@@ -20,8 +20,12 @@ function check(no, name, ok, detail = "") {
 }
 
 // ===== サーバーを立てる・止める =====
+// テストが途中で落ちても、立てたサーバーを必ず止める（残ると次のテストが古いサーバーにつながる）
+const started = [];
+process.on("exit", () => started.forEach((p) => p.kill("SIGINT")));
 function start(cmd, args, env) {
   const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  started.push(p);
   p.output = "";
   p.stdout.on("data", (d) => (p.output += d));
   p.stderr.on("data", (d) => (p.output += d));
@@ -69,6 +73,12 @@ async function newPage() {
 async function open(page) {
   await page.goto(BASE, { waitUntil: "networkidle0" });
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
+}
+// 同じタブで開き直す。通信が止まるのを待つ（networkidle0）と puppeteer が画面を見失うことがあるので、
+// 読み込みが終わったら「場所の名前が出て、読み込み中が消える」のを待つ
+async function reopen(page) {
+  await page.goto(BASE, { waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelector("#place-name") && !document.querySelector('[role="status"]'), { timeout: 20000 });
 }
 const text = (page, sel) => page.$eval(sel, (e) => e.innerText).catch(() => "");
 
@@ -274,7 +284,7 @@ function jstDate(n) {
     await page.type("#city", q);
     await page.keyboard.press("Enter");
   }
-  await open(page);
+  await reopen(page);
   const firstTime = await placeText();
 
   // T23 「札幌」で探す → 開き直すと札幌市が出て「前回見た場所」
@@ -282,7 +292,7 @@ function jstDate(n) {
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("札幌市"));
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const shownAfterSearch = await page.$("#remembered");
-  await open(page);
+  await reopen(page);
   const reopened = await placeText();
   check(
     "T23",
@@ -299,7 +309,7 @@ function jstDate(n) {
   await page.click("::-p-text(📍 現在地の天気)");
   await page.waitForFunction(() => document.querySelector('[role="alert"]')?.innerText.includes("インターネット"), { timeout: 10000 });
   await page.setOfflineMode(false);
-  await open(page);
+  await reopen(page);
   const afterError = await placeText();
   check("T26", "エラーのあと開き直すと、前に見た場所（札幌市）のまま", afterError.includes("札幌市") && afterError.includes("前回見た場所"), afterError.slice(0, 40));
 
@@ -308,7 +318,7 @@ function jstDate(n) {
   await page.waitForFunction(() => document.querySelector("#place-name")?.innerText.includes("横浜市"), { timeout: 10000 });
   await page.waitForFunction(() => !document.querySelector('[role="status"]'));
   const reverseBefore = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
-  await open(page);
+  await reopen(page);
   const hereAgain = await placeText();
   const reverseAfter = (await s.log()).filter((l) => l.path === "/geo/1.0/reverse").length;
   check(

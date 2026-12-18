@@ -20,8 +20,11 @@ export type OwmSlot = {
   main: { temp: number; humidity: number };
   weather: OwmWeather[];
   pop: number; // 降水確率（0〜1）
-  rain?: { "3h"?: number }; // この時刻までの「直前3時間」の雨の量（mm）。降らない時間は項目ごと無い
-  snow?: { "3h"?: number }; // この時刻までの「直前3時間」の雪の量（mm。とけた水の量）
+  // 3時間の雨・雪の量（mm）。降らない時間は項目ごと無い。
+  // 説明書は「直前3時間」と書くが、本物の5都市・124コマでは、量はいつも雨のマークと同じコマに付いていた
+  // （2026-12-18 に確かめた）。そのため、そのコマの天気・降水確率と同じ行に出す
+  rain?: { "3h"?: number };
+  snow?: { "3h"?: number };
 };
 
 // 5日分の予報（/data/2.5/forecast）
@@ -47,7 +50,7 @@ export type HourForecast = {
   hour: number; // その都市の時（0〜21）。このコマは hour 時〜hour+3 時を表す
   temp: number; // 気温（℃）
   pop: number; // 降水確率（%）
-  precip: number | null; // hour 時から3時間の雨と雪の量の合計（mm）。降らない・分からないときは null
+  precip: number | null; // 雨と雪の量の合計（mm/3時間）。降らないときは null
   description: string;
   icon: string;
 };
@@ -84,17 +87,13 @@ export function toLocal(dt: number, timezone: number): { date: string; hour: num
 // 3時間ごとの予報を、その都市の日付ごとにまとめる
 export function groupByDay(forecast: OwmForecast): DayForecast[] {
   const tz = forecast.city.timezone;
-  const groups = new Map<string, { slot: OwmSlot; hour: number; after?: OwmSlot }[]>();
-  // 雨の量は「直前3時間」の量なので、15時から3時間の量は次の18時のコマが持っている。
-  // そのため、1つあとのコマ（after）も一緒に覚えておく（日をまたいでも続けて見る）
-  const sorted = [...forecast.list].sort((a, b) => a.dt - b.dt);
-  sorted.forEach((slot, i) => {
+  const groups = new Map<string, { slot: OwmSlot; hour: number }[]>();
+  for (const slot of forecast.list) {
     const { date, hour } = toLocal(slot.dt, tz);
     const list = groups.get(date) ?? [];
-    const next = sorted[i + 1];
-    list.push({ slot, hour, after: next && next.dt - slot.dt === 10800 ? next : undefined });
+    list.push({ slot, hour });
     groups.set(date, list);
-  });
+  }
 
   const days: DayForecast[] = [];
   for (const [date, items] of groups) {
@@ -120,18 +119,16 @@ export function groupByDay(forecast: OwmForecast): DayForecast[] {
       icon: weather?.icon ?? "",
       firstHour: items[0].hour,
       lastHour: items[items.length - 1].hour,
-      hours: items.map(({ slot, hour, after }) => toHour(slot, hour, after)),
+      hours: items.map(({ slot, hour }) => toHour(slot, hour)),
     });
   }
   return days.sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// 3時間ごとの1コマを、表に出す形にする。
-// 雨と雪の量は、1つあとのコマ（after）の「直前3時間」の量＝ hour 時から3時間の量を使う。
-// after が無い（予報の最後のコマ）ときは分からないので null。
-// 量は足して小数1桁にそろえ、0.04mm のようなごく少ない量は「0mm」と見えないよう 0.1mm にする
-export function toHour(slot: OwmSlot, hour: number, after?: OwmSlot): HourForecast {
-  const amount = (after?.rain?.["3h"] ?? 0) + (after?.snow?.["3h"] ?? 0);
+// 3時間ごとの1コマを、表に出す形にする。雨と雪の量は足して、小数1桁にそろえる。
+// 0.04mm のようなごく少ない量は、降っているのに「0mm」と見えないよう 0.1mm にする
+export function toHour(slot: OwmSlot, hour: number): HourForecast {
+  const amount = (slot.rain?.["3h"] ?? 0) + (slot.snow?.["3h"] ?? 0);
   return {
     hour,
     temp: slot.main.temp,
